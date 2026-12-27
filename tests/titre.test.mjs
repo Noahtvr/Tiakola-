@@ -4,22 +4,27 @@ import { Regles, distance } from './aide.mjs';
 import '../js/titre.js';
 
 const { Titre } = globalThis;
-const ECRANS = { couche: [844, 390], debout: [390, 844], tablette: [663, 497], large: [980, 337] };
+// Largeur et hauteur ; puis, sur les téléphones où la barre du navigateur rogne l'écran, la hauteur où commence l'étiquette.
+const ECRANS = {
+  couche: [844, 390], debout: [390, 844], tablette: [663, 497], large: [980, 337],
+  'couché et court': [891, 370, 205], 'debout et court': [495, 667, 383], 'étroit et court': [482, 685, 390],
+};
 const longueur = (fil) => fil.slice(1).reduce((somme, p, i) => somme + distance(p, fil[i]), 0);
 
-for (const [nom, [largeur, hauteur]] of Object.entries(ECRANS)) {
+for (const [nom, [largeur, hauteur, bas]] of Object.entries(ECRANS)) {
   test(`écran ${nom} : le titre et ses deux grues tiennent dans l’image`, () => {
-    const titre = Titre.composer(largeur, hauteur);
+    const titre = Titre.composer(largeur, hauteur, bas);
+    const plancher = bas ?? hauteur * 0.78;
     for (const p of [...titre.fil, ...titre.points]) {
-      assert.ok(p.x > 6 && p.x < largeur - 6 && p.y > 6 && p.y < hauteur * 0.78, `fil en ${p.x.toFixed(0)}, ${p.y.toFixed(0)}`);
+      assert.ok(p.x > 6 && p.x < largeur - 6 && p.y > 6 && p.y < plancher - 4, `fil en ${p.x.toFixed(0)}, ${p.y.toFixed(0)}`);
     }
     for (const g of titre.grues) {
-      assert.ok(g.x > 30 && g.x < largeur - 30 && g.y > 34 && g.y < hauteur - 24, `grue en ${g.x.toFixed(0)}, ${g.y.toFixed(0)}`);
+      assert.ok(g.x > 30 && g.x < largeur - 30 && g.y > 34 && g.y < plancher - 18, `grue en ${g.x.toFixed(0)}, ${g.y.toFixed(0)}`);
     }
   });
 
   test(`écran ${nom} : un seul fil, d’un bec à l’autre`, () => {
-    const titre = Titre.composer(largeur, hauteur);
+    const titre = Titre.composer(largeur, hauteur, bas);
     const pas = titre.fil.slice(1).map((p, i) => distance(p, titre.fil[i]));
     const moyen = pas.reduce((a, b) => a + b) / pas.length;
     assert.ok(Math.max(...pas) < moyen * 1.2, `un saut de ${Math.max(...pas).toFixed(1)} pour un pas de ${moyen.toFixed(1)}`);
@@ -28,7 +33,7 @@ for (const [nom, [largeur, hauteur]] of Object.entries(ECRANS)) {
   });
 
   test(`écran ${nom} : tiré par les grues, le titre devient le fil du jeu`, () => {
-    const titre = Titre.composer(largeur, hauteur);
+    const titre = Titre.composer(largeur, hauteur, bas);
     const partie = Regles.creerPartie({ largeur, hauteur });
     const [gauche, droite] = partie.grues.map(Regles.bec);
     const deroulement = Titre.commencerADerouler(titre.fil, Regles.LONGUEUR);
@@ -47,6 +52,11 @@ for (const [nom, [largeur, hauteur]] of Object.entries(ECRANS)) {
     assert.ok(distance(deroulement.noeuds.at(-1), droite) < 0.5);
   });
 }
+
+test('sur un écran ordinaire, l’étiquette ne change rien au titre', () => {
+  assert.deepEqual(Titre.composer(390, 844, 600), Titre.composer(390, 844));
+  assert.deepEqual(Titre.composer(844, 390, 280), Titre.composer(844, 390));
+});
 
 test('le fil du jeu reprend la forme où le titre l’a laissé', () => {
   const partie = Regles.creerPartie({ largeur: 844, hauteur: 390 });

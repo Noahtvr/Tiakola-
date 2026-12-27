@@ -30,7 +30,7 @@
       ],
     },
     {
-      nom: 'Shippō', traduction: 'les sept trésors',
+      nom: 'Shippô', traduction: 'les sept trésors',
       sens: 'Des cercles qui se tiennent tous entre eux : c’est le motif de la bonne entente.',
       questions: [
         'Quelle expression n’a de sens que pour vous deux ?',
@@ -52,7 +52,7 @@
       ],
     },
     {
-      nom: 'Kikkō', traduction: 'la carapace de tortue',
+      nom: 'Kikkô', traduction: 'la carapace de tortue',
       sens: 'La tortue vit très longtemps : c’est le motif de ce qui dure.',
       questions: [
         'Quelle manie de l’autre te fera encore sourire dans vingt ans ?',

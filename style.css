@@ -216,6 +216,15 @@ body:not([data-ecran="accueil"], [data-ecran="pause"]) #bouton-son { display: no
   .ciel .lien { margin-top: 0; }
 }
 
+/* ---------- Téléphone rogné par la barre du navigateur : la pause tient quand même sans défiler ---------- */
+
+@media (min-aspect-ratio: 23/20) and (max-height: 330px), (max-aspect-ratio: 23/20) and (max-height: 560px) {
+  #ecran-pause .etiquette { padding: 13px 24px 8px; }
+  .regles { margin: 8px 0 2px; gap: 7px; }
+  .regles li { grid-template-columns: 62px 1fr; gap: 11px; }
+  .regles canvas { width: 62px; height: 40px; }
+}
+
 /* ---------- Grands écrans ---------- */
 
 @media (min-width: 900px) and (min-height: 600px) {

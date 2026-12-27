@@ -126,6 +126,11 @@ test('cinq nuits de jeu ne posent jamais deux fois la même question', () => {
   assert.equal(Textes.question(3, 6), Textes.question(3, 1));
 });
 
+test('la police du jeu sait dessiner le nom des motifs', () => {
+  // Zen Maru Gothic a les lettres françaises, mais pas les voyelles longues du japonais (ō, ū) : on écrit ô, û.
+  for (const { nom } of Textes.MOTIFS) assert.match(nom, /^[\u0020-\u00ff]+$/);
+});
+
 test('la ponctuation française ne se retrouve jamais seule en début de ligne', () => {
   assert.equal(Textes.typo('Ça va ? Oui ! Tiens : « bonjour » ; bien.'), 'Ça va\u202f? Oui\u202f! Tiens\u00a0: «\u00a0bonjour\u00a0»\u202f; bien.');
 });

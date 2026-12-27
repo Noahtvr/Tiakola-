@@ -87,6 +87,9 @@
     setTimeout(() => { if (ecran === ici && accords[0] && accords[1]) oui.suite(); }, 480);
   }
 
+  /** Où commence, dans les unités de la scène, le texte posé en bas de l'écran : le dessin s'arrête au-dessus. */
+  const hautDuTexte = () => document.querySelector(`#ecran-${ecran} > *`).offsetTop / scene.echelle;
+
   const dire = (id, texte) => { $(id).textContent = Textes.typo(texte); };
   const nombre = (n) => n.toLocaleString('fr-FR');
   const encore = () => Carnet.VOEU - (memoire.carnet.grues % Carnet.VOEU);
@@ -113,18 +116,19 @@
   function derouler() {
     ouvrir();
     if (calme) { entrerEnJeu(); return; }
-    const titre = scene.titreEnCours();
-    deroulement = { titre, fil: Titre.commencerADerouler(titre.fil, Regles.LONGUEUR), becs: partie.grues.map(Regles.bec) };
+    const bas = hautDuTexte();
+    const titre = scene.titreEnCours(bas);
+    deroulement = { titre, bas, fil: Titre.commencerADerouler(titre.fil, Regles.LONGUEUR), becs: partie.grues.map(Regles.bec) };
     son.jouer('seche');
     montrer('deroule');
   }
 
   function dessinerDeroulement(dt) {
-    const { titre, fil, becs } = deroulement;
+    const { titre, bas, fil, becs } = deroulement;
     const fini = Titre.derouler(fil, becs[0], becs[1], dt);
     const bouts = [fil.noeuds[0], fil.noeuds.at(-1)];
     const grues = bouts.map(({ x, y }, qui) => ({ x: x - 29 * titre.grues[qui].tourne, y: y + 9 }));
-    scene.dessinerAccueil(dt, { presents: [true, true], grues: enAttente(), deroulement: { noeuds: fil.noeuds, grues }, avance: Math.min(1, depuis / DEROULEMENT) });
+    scene.dessinerAccueil(dt, { bas, presents: [true, true], grues: enAttente(), deroulement: { noeuds: fil.noeuds, grues }, avance: Math.min(1, depuis / DEROULEMENT) });
     if (!fini) return;
     Regles.poserLeFil(partie, fil.noeuds);
     entrerEnJeu();
@@ -294,6 +298,7 @@
       const c = image.getContext('2d');
       c.scale(2, 2);
       c.translate(l / 2, h / 2);
+      c.scale(l / 84, l / 84); // dessinées pour 84 pixels de large, plus petites sur les écrans courts
       const ligne = (x0, y0, x1, y1, creux) => Array.from({ length: 12 }, (_, i) => ({ x: x0 + ((x1 - x0) * i) / 11, y: y0 + ((y1 - y0) * i) / 11 + Math.sin((i / 11) * Math.PI) * creux }));
       if (image.dataset.vignette === 'fil') {
         Dessin.fil(c, ligne(-44, -4, 44, -8, 16));
@@ -349,10 +354,10 @@
     aRedessiner = true;
     son.ambiance(dt, partie && ecran === 'jeu' ? Math.abs(partie.vent) : 0);
 
-    if (ecran === 'accueil') scene.dessinerAccueil(dt, { presents: accords, grues: enAttente() });
+    if (ecran === 'accueil') scene.dessinerAccueil(dt, { bas: hautDuTexte(), presents: accords, grues: enAttente() });
     else if (ecran === 'deroule') dessinerDeroulement(dt);
     else if (ecran === 'jeu') jouer(dt);
-    else if (ecran === 'nuit') scene.dessinerNuit(dt);
+    else if (ecran === 'nuit') scene.dessinerNuit(dt, { bas: hautDuTexte() });
     else if (ecran === 'voeu') scene.dessinerVoeu(dt, 0);
     else if (ecran === 'envol') {
       envol += dt;
@@ -455,7 +460,7 @@
     }
     // Pas de fenêtre de confirmation : un second appui dans les quatre secondes.
     effacer = performance.now() + 4000;
-    $('repartir').textContent = 'Tout effacer ? Touchez encore';
+    dire('repartir', 'Tout effacer ? Touchez encore');
     setTimeout(() => { $('repartir').textContent = 'Repartir de zéro'; }, 4000);
   });
 

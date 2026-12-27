@@ -86,7 +86,7 @@
       }
     },
 
-    /* Shippō, les sept trésors : des cercles qui se recouvrent par quarts. */
+    /* Shippô, les sept trésors : des cercles qui se recouvrent par quarts. */
     function tresors(points, largeur, hauteur) {
       const R = 46;
       const JOUR = 0.2; // on laisse un vide là où quatre cercles se touchent, sinon les points s'empilent
@@ -123,7 +123,7 @@
       }
     },
 
-    /* Kikkō, la carapace de tortue : des hexagones emboîtés autour d'une fleur. */
+    /* Kikkô, la carapace de tortue : des hexagones emboîtés autour d'une fleur. */
     function carapace(points, largeur, hauteur) {
       const a = 40;
       const l = a * Math.sqrt(3);

@@ -61,6 +61,20 @@
     c.beginPath(); points.forEach((p) => point(c, p)); c.stroke();
   }
 
+  /** Les six pièces de la nuit, cousues entre les grues qui les portent et le texte qui commence à `bas`. */
+  function placerLaTenture(largeur, hauteur, bas = Infinity) {
+    const large = largeur > hauteur * 1.15;
+    const parRang = large ? 6 : 3;
+    const rapport = large ? 1.06 : 1.12;
+    const y0 = Math.max(88, hauteur * (large ? 0.16 : 0.13));
+    const cote = Math.min(large ? 118 : 112, (largeur - (large ? 90 : 40)) / parRang, (bas - 10 - y0) / (6 / parRang) / rapport);
+    const haut = cote * rapport;
+    const pieces = Array.from({ length: 6 }, (_, m) => ({
+      x: largeur / 2 + ((m % parRang) - parRang / 2) * cote, y: y0 + Math.floor(m / parRang) * haut,
+    }));
+    return { pieces, cote, haut, parRang };
+  }
+
   function creer(canvas, { calme = false } = {}) {
     const c = canvas.getContext('2d', { alpha: false });
     const trame = creerTrame();
@@ -79,6 +93,7 @@
     let secousse = 0;
     let decorAccueil = null;
     let tenture = null;
+    let fond = null;       // le tissu nu de la fin de nuit et du vœu
     const ailes = [{ phase: 0, battement: 0.6 }, { phase: 1.5, battement: 0.6 }];
     let places = new Map(); // où chaque prise se tient sur le fil
     let modes = [0, 0];     // le mode d'emploi de chaque grue : visible (1) ou effacé (0)
@@ -92,7 +107,11 @@
       canvas.height = Math.round(hauteurPx * ratio);
       decorAccueil = null;
       tenture = null;
+      fond = null;
     }
+
+    /** Vrai s'il faut recomposer `decor` : le texte posé en bas de l'écran a bougé depuis. */
+    const perime = (decor, bas) => !decor || Math.abs(decor.bas - bas) > 2;
 
     /** Une image hors écran à la résolution du téléphone, où l'on dessine en unités du monde. */
     function toileDuMonde(largeur = scene.largeur, hauteur = scene.hauteur) {
@@ -618,17 +637,23 @@
 
     /* ---------- L'accueil ---------- */
 
-    function composerAccueil() {
+    /** L'accueil, composé au-dessus de l'étiquette qui commence à `bas`. */
+    function decorDAccueil(bas) {
+      if (perime(decorAccueil, bas)) decorAccueil = composerAccueil(bas);
+      return decorAccueil;
+    }
+
+    function composerAccueil(bas) {
       const { largeur: l, hauteur: h } = scene;
       const [image, ct] = toileDuMonde();
       const rive = h * (l > h * 1.15 ? 0.74 : 0.76);
-      const titre = Titre.composer(l, h);
+      const titre = Titre.composer(l, h, bas);
 
       teindre(ct, '#1c2f70', 0, 0, l, rive + 2);
       assombrirLesBords(ct, 0.3);
 
       // La lune : un rond de coton écru, appliqué au point de surfil.
-      const lune = l > h * 1.15 ? { x: l / 2, y: h * 0.36, r: h * 0.295 } : { x: l / 2, y: h * 0.315, r: l * 0.4 };
+      const lune = l > h * 1.15 ? { x: l / 2, y: h * 0.36, r: h * 0.295 } : { x: l / 2, y: Math.min(h * 0.315, bas * 0.5), r: Math.min(l * 0.4, bas * 0.47) };
       ct.fillStyle = 'rgba(8, 12, 40, .4)';
       ct.beginPath(); ct.arc(lune.x + 4, lune.y + 7, lune.r, 0, TOUR); ct.fill();
       ct.save();
@@ -669,7 +694,7 @@
       ct.setLineDash([8, 6]);
       ct.beginPath(); ct.moveTo(4, rive + 4); ct.lineTo(l, rive + 4); ct.stroke();
       ct.setLineDash([]);
-      return { image, titre };
+      return { image, titre, bas };
     }
 
     /** Les brins de grues déjà réunies : un par nuit, dans les couleurs des six motifs, jusqu'au prochain vœu. */
@@ -701,13 +726,12 @@
     }
 
     /**
-     * `presents` : qui a déjà dit « je suis là ». `deroulement` : { noeuds, grues } quand le titre se défait,
-     * et `avance` (de 0 à 1) laisse alors venir le tissu du premier motif.
+     * `bas` : où commence l'étiquette. `presents` : qui a déjà dit « je suis là ». `deroulement` : { noeuds, grues }
+     * quand le titre se défait, et `avance` (de 0 à 1) laisse alors venir le tissu du premier motif.
      */
-    function dessinerAccueil(dt, { presents = [false, false], grues = 0, deroulement = null, avance = 0 } = {}) {
+    function dessinerAccueil(dt, { bas, presents, grues, deroulement = null, avance = 0 }) {
       scene.temps += dt;
-      if (!decorAccueil) decorAccueil = composerAccueil();
-      const { image, titre } = decorAccueil;
+      const { image, titre } = decorDAccueil(bas);
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.drawImage(image, 0, 0);
       const k = scene.echelle * scene.ratio;
@@ -750,25 +774,15 @@
     }
 
     /** Prépare le passage du titre au jeu : les deux grues quittent leur place et tirent sur le fil. */
-    function titreEnCours() {
-      if (!decorAccueil) decorAccueil = composerAccueil();
-      return decorAccueil.titre;
-    }
+    const titreEnCours = (bas) => decorDAccueil(bas).titre;
 
     /* ---------- La tenture de fin de nuit ---------- */
 
-    function coudreLaTenture() {
-      const { largeur: l, hauteur: h } = scene;
-      const large = l > h * 1.15;
-      const parRang = large ? 6 : 3;
-      const cote = large ? Math.min(118, (l - 90) / 6) : Math.min(112, (l - 40) / 3);
-      const haut = cote * (large ? 1.06 : 1.12);
+    function coudreLaTenture(bas) {
+      const place = placerLaTenture(scene.largeur, scene.hauteur, bas);
+      const { pieces, cote, haut } = place;
       const [image, ct] = toileDuMonde();
-      const pieces = [];
-      for (let m = 0; m < 6; m++) {
-        const x = l / 2 + ((m % parRang) - parRang / 2) * cote;
-        const y = Math.max(88, h * (large ? 0.16 : 0.13)) + Math.floor(m / parRang) * haut;
-        pieces.push({ x, y });
+      pieces.forEach(({ x, y }, m) => {
         ct.fillStyle = 'rgba(8, 12, 40, .4)';
         ct.fillRect(x + 5, y + 8, cote, haut);
         teindre(ct, TISSUS[m], x, y, cote + 0.5, haut + 0.5);
@@ -782,19 +796,16 @@
         ct.setLineDash([5, 4]);
         ct.strokeRect(x + 3, y + 3, cote - 6, haut - 6);
         ct.setLineDash([]);
-      }
-      return { image, pieces, cote, haut, parRang };
+      });
+      return { ...place, image, bas };
     }
 
-    function dessinerNuit(dt) {
+    /** `bas` : où commence le texte, sous la tenture. */
+    function dessinerNuit(dt, { bas }) {
       scene.temps += dt;
-      const { largeur: l, hauteur: h } = scene;
-      if (!tenture) tenture = coudreLaTenture();
-      if (!decorAccueil) decorAccueil = composerAccueil();
-      const k = scene.echelle * scene.ratio;
-      c.setTransform(k, 0, 0, k, 0, 0);
-      c.drawImage(decorAccueil.fond || (decorAccueil.fond = fondUni()), 0, 0, l, h);
-      c.drawImage(tenture.image, 0, 0, l, h);
+      if (perime(tenture, bas)) tenture = coudreLaTenture(bas);
+      tendreLeFond();
+      c.drawImage(tenture.image, 0, 0, scene.largeur, scene.hauteur);
       // Les deux grues portent la tenture par les coins, chacune tirant de son côté.
       const [gauche, droite] = [tenture.pieces[0], tenture.pieces[tenture.parRang - 1]];
       const coins = [{ x: gauche.x + 3, y: gauche.y + 3 }, { x: droite.x + tenture.cote - 3, y: droite.y + 3 }];
@@ -805,14 +816,18 @@
       const bord = Array.from({ length: 24 }, (_, i) => ({ x: coins[0].x + ((coins[1].x - coins[0].x) * i) / 23, y: coins[0].y + Math.sin((i / 23) * Math.PI) * 5 }));
       Dessin.fil(c, [becG, { x: (becG.x + coins[0].x) / 2 - 3, y: (becG.y + coins[0].y) / 2 }, ...bord, { x: (becD.x + coins[1].x) / 2 + 3, y: (becD.y + coins[1].y) / 2 }, becD]);
       oiseaux.forEach((g, q) => Dessin.grue(c, { ...g, battement: calme ? 0.7 : battre(q, { vx: 120, vy: 0 }, dt), papier: q ? 'rouge' : 'blanche' }));
-      return tenture;
     }
 
-    function fondUni() {
-      const [image, ct] = toileDuMonde();
-      teindre(ct, '#1c2f70', 0, 0, scene.largeur, scene.hauteur);
-      assombrirLesBords(ct, 0.4);
-      return image;
+    function tendreLeFond() {
+      if (!fond) {
+        const [image, ct] = toileDuMonde();
+        teindre(ct, '#1c2f70', 0, 0, scene.largeur, scene.hauteur);
+        assombrirLesBords(ct, 0.4);
+        fond = image;
+      }
+      const k = scene.echelle * scene.ratio;
+      c.setTransform(k, 0, 0, k, 0, 0);
+      c.drawImage(fond, 0, 0, scene.largeur, scene.hauteur);
     }
 
     /* ---------- Le vœu ---------- */
@@ -823,10 +838,7 @@
     function dessinerVoeu(dt, envol) {
       scene.temps += dt;
       const { largeur: l, hauteur: h } = scene;
-      if (!decorAccueil) decorAccueil = composerAccueil();
-      const k = scene.echelle * scene.ratio;
-      c.setTransform(k, 0, 0, k, 0, 0);
-      c.drawImage(decorAccueil.fond || (decorAccueil.fond = fondUni()), 0, 0, l, h);
+      tendreLeFond();
       if (!mille) {
         mille = Array.from({ length: 1000 }, (_, i) => {
           // Une spirale de tournesol, étirée à la forme de l'écran.
@@ -859,5 +871,5 @@
     });
   }
 
-  racine.Scene = { creer, POLICE };
+  racine.Scene = { creer, placerLaTenture, POLICE };
 })(globalThis);

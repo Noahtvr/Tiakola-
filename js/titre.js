@@ -91,40 +91,43 @@
     }
   }
 
-  /** Dispose le titre et ses deux grues sur un écran de cette taille : une ligne s'il est large, deux sinon. */
-  function composer(largeur, hauteur) {
+  /**
+   * Dispose le titre et ses deux grues sur un écran de cette taille : une ligne s'il est large, deux sinon.
+   * Tout tient au-dessus de `bas`, la hauteur où commence l'étiquette.
+   */
+  function composer(largeur, hauteur, bas = Infinity) {
     const trace = { passage: [], barres: [], points: [] };
     let grues;
 
     if (largeur > hauteur * 1.15) {
       const mots = 'au bOUt du fil';
       const l = largeurDe(mots);
-      const s = Math.min((largeur - 190) / (l + 1.4), hauteur * 0.12);
+      const s = Math.min((largeur - 190) / (l + 1.4), hauteur * 0.12, (bas - 20) / 4);
       const x = (largeur - l * s) / 2 - PENTE * s;
-      const y = hauteur * 0.46;
+      const y = Math.min(hauteur * 0.46, bas - s * 1.2 - 8);
       grues = [{ x: x - s * 0.9 - 34, y: y - s * 0.35, tourne: 1 }, { x: x + (l + 0.9) * s + 34, y: y - s * 0.35, tourne: -1 }];
       trace.passage.push(racine.Regles.bec(grues[0]), { x: x - s * 0.45, y: y + s * 0.05 });
       ecrire(mots, x, y, s, trace);
       trace.passage.push({ x: x + (l + 0.45) * s, y: y - s * 0.42 }, racine.Regles.bec(grues[1]));
     } else {
-      const [haut, bas] = ['au bOUt', 'du fil'];
-      const s = Math.min((largeur - 70) / (largeurDe(haut) + 0.6), hauteur * 0.08);
-      const xHaut = (largeur - largeurDe(haut) * s) / 2 - PENTE * s;
-      const xBas = (largeur - largeurDe(bas) * s) / 2 - PENTE * s;
-      const yHaut = hauteur * 0.3;
+      const [dessus, dessous] = ['au bOUt', 'du fil'];
+      const s = Math.min((largeur - 70) / (largeurDe(dessus) + 0.6), hauteur * 0.08, (bas - 60) / 8.3);
+      const xHaut = (largeur - largeurDe(dessus) * s) / 2 - PENTE * s;
+      const xBas = (largeur - largeurDe(dessous) * s) / 2 - PENTE * s;
+      const yHaut = Math.min(hauteur * 0.3, bas - s * 5 - 21);
       const yBas = yHaut + s * 3.1;
-      grues = [{ x: Math.max(52, xHaut + s * 0.6), y: yHaut - s * 3.3, tourne: 1 }, { x: Math.min(largeur - 52, xBas + (largeurDe(bas) + 0.6) * s), y: yBas + s * 1.9, tourne: -1 }];
+      grues = [{ x: Math.max(52, xHaut + s * 0.6), y: yHaut - s * 3.3, tourne: 1 }, { x: Math.min(largeur - 52, xBas + (largeurDe(dessous) + 0.6) * s), y: yBas + s * 1.9, tourne: -1 }];
       const depart = racine.Regles.bec(grues[0]);
       const arrivee = racine.Regles.bec(grues[1]);
       trace.passage.push(depart, { x: depart.x + s * 0.7, y: depart.y + s * 0.75 }, { x: xHaut + s * 0.3, y: yHaut - s * 1.75 }, { x: xHaut - s * 0.32, y: yHaut - s * 0.75 });
-      ecrire(haut, xHaut, yHaut, s, trace);
-      const finHaut = xHaut + largeurDe(haut) * s;
+      ecrire(dessus, xHaut, yHaut, s, trace);
+      const finHaut = xHaut + largeurDe(dessus) * s;
       trace.passage.push(
         { x: finHaut + s * 0.35, y: yHaut + s * 0.1 }, { x: finHaut + s * 0.1, y: yHaut + s * 0.62 },
         { x: largeur / 2, y: yHaut + s * 0.72 }, { x: xBas - s * 0.35, y: yHaut + s * 1.35 }, { x: xBas - s * 0.75, y: yBas - s * 0.55 },
       );
-      ecrire(bas, xBas, yBas, s, trace);
-      const finBas = xBas + largeurDe(bas) * s;
+      ecrire(dessous, xBas, yBas, s, trace);
+      const finBas = xBas + largeurDe(dessous) * s;
       trace.passage.push(
         { x: finBas + s * 0.42, y: yBas + s * 0.25 }, { x: finBas + s * 0.12, y: yBas + s * 0.85 }, { x: arrivee.x - s * 0.95, y: arrivee.y - s * 0.3 },
         { x: arrivee.x - s * 1.05, y: arrivee.y + s * 0.22 }, { x: arrivee.x - s * 0.55, y: arrivee.y + s * 0.3 }, arrivee,
