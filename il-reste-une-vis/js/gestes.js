@@ -144,6 +144,8 @@
     });
   }
 
+  const PLACE = 66; // la place que prend un outil sur l'établi, en pixels
+
   /**
    * Fait glisser les outils lâchés sur l'établi. `cote` 0 : l'autre téléphone est à droite.
    * Rend ceux qui viennent de partir chez l'autre.
@@ -151,7 +153,8 @@
   function glisser(outils, { largeur, hauteur, marge, cote }, dt) {
     const partis = [];
     for (const o of outils) {
-      if (o.tenu || o.parti) continue;
+      if (o.parti) continue;
+      if (o.tenu) { o.arrive = false; continue; } // une fois en main, il peut repartir tout de suite
       const frein = Math.exp(-3.4 * dt);
       o.x += o.vx * dt;
       o.y += o.vy * dt;
@@ -171,7 +174,24 @@
       if (o.y < marge) { o.y = marge; o.vy = Math.abs(o.vy) * 0.4; }
       if (o.y > hauteur - marge) { o.y = hauteur - marge; o.vy = -Math.abs(o.vy) * 0.4; }
     }
+    ecarter(outils.filter((o) => !o.tenu && !o.parti && !o.arrive), { largeur, hauteur, marge }, dt);
     return partis;
+  }
+
+  /** Deux outils posés l'un sur l'autre se poussent doucement, sinon celui du dessous disparaît. */
+  function ecarter(outils, { largeur, hauteur, marge }, dt) {
+    outils.forEach((a, i) => outils.slice(i + 1).forEach((b, j) => {
+      let [dx, dy] = [b.x - a.x, b.y - a.y];
+      if (Math.hypot(dx, dy) < 1) [dx, dy] = [Math.cos(2.4 * (i + j) + 1), Math.sin(2.4 * (i + j) + 1)];
+      const d = Math.hypot(dx, dy);
+      if (d >= PLACE) return;
+      const pas = ((PLACE - d) / 2) * Math.min(1, 9 * dt);
+      for (const [o, sens] of [[a, -1], [b, 1]]) {
+        // Pousser n'est pas lancer : on reste du bon côté du bord partagé.
+        if (o.x >= marge && o.x <= largeur - marge) o.x = borner(o.x + (sens * dx * pas) / d, marge, largeur - marge);
+        o.y = borner(o.y + (sens * dy * pas) / d, marge, hauteur - marge);
+      }
+    }));
   }
 
   /** Un outil qui entre par le bord de l'autre, à la hauteur où il est parti (`y` en millièmes). */
@@ -180,8 +200,54 @@
     return { id, x: cote === 0 ? largeur + 20 : -20, y: (y / 1000) * hauteur, vx: 470 * sens, vy: 0, arrive: true };
   }
 
+  /* ---------- Les touchers dont le navigateur avale le clic ---------- */
+
+  const DERAPAGE = 14;   // au-delà, en pixels, le toucher est devenu un glissé
+  const DOUBLON = 700;   // un clic qui arrive après coup ne compte pas deux fois
+
+  /**
+   * Un navigateur n'envoie pas de clic quand on touche un bouton juste après un glissé rapide,
+   * ni quand un autre doigt est déjà posé. On suit donc chaque doigt, pour rendre le clic s'il ne vient pas.
+   */
+  function touchers() {
+    const poses = new Map();     // les doigts posés sur un bouton, tant qu'ils n'ont pas glissé
+    const attendus = new Set();  // les touchers finis, dont on attend encore le clic
+    let rendu = null;
+    return {
+      poser(doigt, cible, x, y) {
+        if (rendu && rendu.cible === cible) rendu = null;
+        if (cible) poses.set(doigt, { cible, x, y });
+        else poses.delete(doigt);
+      },
+      bouger(doigt, x, y) {
+        const p = poses.get(doigt);
+        if (p && Math.hypot(x - p.x, y - p.y) > DERAPAGE) poses.delete(doigt);
+      },
+      annuler(doigt) { poses.delete(doigt); },
+      /** Le doigt se lève. Rend de quoi réclamer le clic, ou null si ce n'était pas un toucher. */
+      lever(doigt) {
+        const p = poses.get(doigt) ?? null;
+        poses.delete(doigt);
+        if (p) attendus.add(p);
+        return p;
+      },
+      /** Le navigateur envoie un clic. Faux s'il répète un clic déjà rendu. */
+      cliquer(cible, instant) {
+        if (rendu && rendu.cible === cible && instant - rendu.instant < DOUBLON) { rendu = null; return false; }
+        for (const p of attendus) if (p.cible === cible) { attendus.delete(p); break; }
+        return true;
+      },
+      /** Le clic n'est pas venu : ce qu'il faut cliquer, ou null s'il est venu entre-temps. */
+      rendre(p, instant) {
+        if (!attendus.delete(p)) return null;
+        rendu = { cible: p.cible, instant };
+        return p.cible;
+      },
+    };
+  }
+
   racine.Gestes = {
     planche, tenir, estDroite, vis, tourner, traversee, porter, hauteurEn, position, consigne, main,
-    tousLesOutils, outilsChez, glisser, arriver, DROITE, PATIENCE,
+    tousLesOutils, outilsChez, glisser, arriver, DROITE, PATIENCE, touchers,
   };
 })(globalThis);

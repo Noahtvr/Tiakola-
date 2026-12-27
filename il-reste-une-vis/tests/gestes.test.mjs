@@ -225,3 +225,90 @@ test('outils : chaque outil est toujours d’un seul côté, quoi qu’on se soi
     envois[cote][k] = [(envois[cote][k]?.[0] || 0) + 1, 500];
   }
 });
+
+test('un outil attrapé dès son arrivée et renvoyé aussitôt repart bien chez l’autre', () => {
+  for (const cote of [0, 1]) {
+    const bords = { largeur: 390, hauteur: 300, marge: 34, cote };
+    const o = Gestes.arriver('scie', 500, bords);
+    for (let i = 0; i < 3; i++) assert.deepEqual(Gestes.glisser([o], bords, 1 / 60), []);
+    // Le doigt l'attrape au bord, puis le relance vers l'autre téléphone.
+    o.tenu = true;
+    assert.deepEqual(Gestes.glisser([o], bords, 1 / 60), []);
+    Object.assign(o, { tenu: false, vx: cote ? -900 : 900 });
+    let partis = [];
+    for (let i = 0; i < 60 && !partis.length; i++) partis = Gestes.glisser([o], bords, 1 / 60);
+    assert.deepEqual(partis.map((p) => p.id), ['scie'], `côté ${cote}`);
+  }
+});
+
+test('des outils empilés s’écartent tout seuls, sans jamais passer chez l’autre', () => {
+  for (const cote of [0, 1]) {
+    const bords = { largeur: 390, hauteur: 300, marge: 34, cote };
+    const auBord = cote ? 40 : 350;
+    const pile = ['scie', 'pince', 'metre'].map((id) => ({ id, x: auBord, y: 150, vx: 0, vy: 0 }));
+    for (let i = 0; i < 90; i++) assert.deepEqual(Gestes.glisser(pile, bords, 1 / 60), []);
+    for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+      const ecart = Math.hypot(pile[a].x - pile[b].x, pile[a].y - pile[b].y);
+      assert.ok(ecart > 55, `${pile[a].id} et ${pile[b].id} à ${ecart.toFixed(0)} px`);
+    }
+  }
+});
+
+test('un outil tenu à la main ne se fait pas pousser', () => {
+  const bords = { largeur: 390, hauteur: 300, marge: 34, cote: 0 };
+  const main = { id: 'scie', x: 200, y: 150, vx: 0, vy: 0, tenu: true };
+  Gestes.glisser([main, { id: 'pince', x: 200, y: 150, vx: 0, vy: 0 }], bords, 1 / 60);
+  assert.deepEqual([main.x, main.y], [200, 150]);
+});
+
+/* ---------- Les touchers dont le navigateur avale le clic ---------- */
+
+test('un toucher suivi de son clic n’est pas compté deux fois', () => {
+  const t = Gestes.touchers();
+  t.poser(1, 'Allumer', 100, 100);
+  const jeton = t.lever(1);
+  assert.equal(t.cliquer('Allumer', 20), true);
+  assert.equal(t.rendre(jeton, 90), null);
+});
+
+test('un toucher resté sans clic est rendu, et le clic en retard ne compte pas', () => {
+  const t = Gestes.touchers();
+  t.poser(1, 'Allumer', 100, 100);
+  t.bouger(1, 104, 97);
+  const jeton = t.lever(1);
+  assert.equal(t.rendre(jeton, 90), 'Allumer');
+  assert.equal(t.cliquer('Allumer', 300), false);
+  assert.equal(t.cliquer('Allumer', 2000), true);
+});
+
+test('appuyer deux fois de suite sur le même bouton compte deux fois', () => {
+  const t = Gestes.touchers();
+  t.poser(1, 'Autre carton', 100, 100);
+  assert.equal(t.rendre(t.lever(1), 90), 'Autre carton');
+  t.poser(2, 'Autre carton', 100, 100);
+  t.lever(2);
+  assert.equal(t.cliquer('Autre carton', 250), true);
+});
+
+test('un glissé, un doigt annulé ou un toucher à côté des boutons ne cliquent rien', () => {
+  const t = Gestes.touchers();
+  t.poser(1, 'fil', 100, 100);
+  t.bouger(1, 100, 130);
+  t.bouger(1, 100, 100);
+  assert.equal(t.lever(1), null);
+  t.poser(2, 'fil', 100, 100);
+  t.annuler(2);
+  assert.equal(t.lever(2), null);
+  t.poser(3, null, 100, 100);
+  assert.equal(t.lever(3), null);
+});
+
+test('deux pouces à la fois : chacun a son toucher', () => {
+  const t = Gestes.touchers();
+  t.poser(1, 'pied', 40, 100);
+  t.poser(2, 'Visser', 300, 100);
+  const [a, b] = [t.lever(2), t.lever(1)];
+  assert.equal(t.cliquer('pied', 10), true);
+  assert.equal(t.rendre(a, 90), 'Visser');
+  assert.equal(t.rendre(b, 95), null);
+});

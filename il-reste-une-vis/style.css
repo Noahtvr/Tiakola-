@@ -1,0 +1,237 @@
+/* Ligne claire : un trait noir, des aplats, le mur de chacun en fond. Le blanc est réservé au papier. */
+:root {
+  --mur: #f5a9bd;
+  --mur-autre: #86aef0;
+  --tomate: #d92d20;
+  --carton: #d9ad74;
+  --bouleau: #f0d09b;
+  --trait: 3px;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
+body {
+  font: 500 18px/1.36 'Familjen Grotesk', system-ui, sans-serif;
+  color: #000;
+  background: var(--mur);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+svg { display: block; }
+svg text { fill: #000; stroke: none; font-weight: 700; }
+h1, h2 { font-size: 26px; line-height: 1.12; font-weight: 700; text-wrap: balance; }
+p { text-wrap: pretty; }
+
+#ecran, #voile { position: fixed; inset: 0; height: 100dvh; }
+#ecran { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#ecran > * { position: relative; width: 100%; height: 100%; }
+
+/* Le bord partagé, de la couleur du mur d'à côté. */
+#bord { position: fixed; top: 0; bottom: 0; width: 9px; background: var(--mur-autre); pointer-events: none; z-index: 3; }
+[data-cote="0"] #bord { right: 0; border-left: var(--trait) solid; }
+[data-cote="1"] #bord { left: 0; border-right: var(--trait) solid; }
+[data-bord][data-cote="0"] #ecran, [data-bord][data-cote="0"] #voile { padding-right: 9px; }
+[data-bord][data-cote="1"] #ecran, [data-bord][data-cote="1"] #voile { padding-left: 9px; }
+[data-coupe] #bord { background: repeating-linear-gradient(#fff 0 9px, #000 9px 18px); }
+
+/* ---------- Boutons et papier ---------- */
+
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; touch-action: manipulation; }
+button, [role="button"] { cursor: pointer; }
+:focus { outline: none; }
+:focus-visible { outline: 4px solid #000; outline-offset: 3px; border-radius: 6px; }
+
+.gros {
+  min-height: 52px;
+  padding: 8px 24px;
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1.15;
+  color: #fff;
+  background: var(--tomate);
+  border: var(--trait) solid #000;
+  border-radius: 12px;
+}
+.gros:active:not(:disabled) { transform: translateY(2px); }
+.gros:disabled { color: #000; background: transparent; border-style: dashed; cursor: default; }
+.sobre { color: #000; background: #fff; }
+.lien { min-height: 44px; padding: 0 6px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+.papier { background: #fff; border: var(--trait) solid #000; border-radius: 4px; padding: 16px 18px; display: grid; gap: 10px; }
+.boutons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+
+/* ---------- Accueil et catalogue ---------- */
+
+.decor { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.decor .chien { cursor: grab; }
+.decor .chien:focus-visible { outline: none; }
+.decor .chien:focus-visible path { stroke-width: 4; }
+
+.accueil { pointer-events: none; }
+.accueil .decor, .accueil .papier { pointer-events: auto; }
+.accueil .textes { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; }
+.accueil .papier { justify-items: start; }
+.accueil .papier .boutons { margin-left: -6px; }
+.accueil .papier .boutons:has(.gros) { margin-left: 0; }
+.accueil:not([data-cas="seul"], [data-cas="cherche"]) claude-share { display: none; }
+.titre svg { max-width: 100%; max-height: 25dvh; overflow: visible; }
+.titre .branle { transform-box: view-box; animation: branle 2.6s ease-in-out infinite; }
+@keyframes branle { 0%, 100% { transform: rotate(3deg); } 50% { transform: rotate(-5deg); } }
+.peinture { position: absolute; left: 0; right: 0; bottom: 20px; margin: 0 auto; width: fit-content; padding: 5px 14px; font-weight: 700; background: #fff; border: var(--trait) solid #000; border-radius: 4px; }
+
+.catalogue { position: relative; }
+.catalogue .entete { position: relative; padding: 14px 20px 0; pointer-events: none; display: grid; gap: 4px; }
+[data-cote="0"] .catalogue .entete { justify-items: end; padding-right: 16px; }
+[data-cote="1"] .catalogue .entete { justify-items: start; padding-left: 16px; }
+.catalogue .titre svg { height: 50px; }
+.catalogue .entete p { font-weight: 700; }
+.carton:active { transform: translateY(2px); }
+.carton:focus-visible > path:first-child { stroke-width: 6; }
+.reglages { position: absolute; left: 0; right: 0; bottom: 9px; display: flex; justify-content: center; gap: 8px; }
+.puce { min-height: 40px; padding: 0 12px; font-size: 15px; font-weight: 700; background: #fff; border: 2.5px solid #000; border-radius: 20px; white-space: nowrap; }
+
+/* ---------- Le numéro, l'annonce, la pause ---------- */
+
+.centre { display: grid; place-items: center; padding: 16px 20px; overflow-y: auto; touch-action: pan-y; }
+.centre .papier { width: 100%; max-width: 430px; gap: 12px; padding: 20px 20px 22px; }
+.centre .papier .gros { width: 100%; }
+.etape { font-size: 16px; }
+.numero { display: flex; align-items: center; gap: 14px; }
+.numero input {
+  width: 5.2ch; height: 62px; font: 700 34px/1 'Familjen Grotesk', system-ui, sans-serif; letter-spacing: 3px; text-align: center;
+  color: #000; background: #fff; border: var(--trait) solid #000; border-radius: 8px; padding: 0; user-select: text; -webkit-user-select: text;
+}
+.deux-cotes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#voile { z-index: 5; background: var(--mur); }
+#voile .papier .lien { justify-self: center; }
+
+/* ---------- Une étape ---------- */
+
+.partie { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.barre { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 14px; }
+.barre h1 { font-size: 20px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barre .rond { width: 44px; height: 44px; margin: 0 -8px; display: grid; place-items: center; flex: none; }
+.barre .rond svg { width: 26px; height: 26px; stroke-width: 4; }
+.colle { font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.colle i { width: 74px; height: 14px; border: var(--trait) solid #000; border-radius: 8px; background: #fff; overflow: hidden; display: block; }
+.colle i::after { content: ''; display: block; height: 100%; width: 100%; background: var(--bouleau); transform-origin: left; transform: scaleX(var(--reste, 1)); }
+.colle.presse i::after { background: var(--tomate); }
+.zone { position: relative; min-height: 0; }
+
+.volets { position: absolute; inset: 0; display: grid; grid-template-rows: 41fr 59fr; }
+.notice { min-height: 0; background: #fff; border-block: var(--trait) solid #000; padding: 8px 18px 6px; display: flex; flex-direction: column; }
+.notice h2 { font-size: 17px; }
+.etabli { min-height: 0; padding: 8px 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dessin { flex: 1; min-height: 0; width: 100%; }
+.etabli .dessin { touch-action: none; overflow: visible; }
+.action { display: grid; gap: 8px; }
+.action .gros { width: 100%; }
+.fini { font-weight: 700; }
+.glisse { transition: transform .24s cubic-bezier(.3, 1.3, .5, 1); cursor: pointer; }
+.glisse:focus-visible, .prise-fil:focus-visible, .borne:focus-visible { outline: 3px solid #000; outline-offset: 2px; }
+.prise.attend { stroke: var(--tomate); stroke-width: 3.5; }
+.clos .etabli .dessin { pointer-events: none; }
+.prise-fil { cursor: grab; }
+
+.cadre { position: absolute; inset: 0; touch-action: none; overflow: hidden; }
+.toile { position: absolute; inset: 0; width: 100%; height: 100%; }
+.deborde, .deborde .toile { overflow: visible; }
+.outil { cursor: grab; touch-action: none; }
+.consigne {
+  position: absolute; top: 2px; left: 14px; right: 14px; margin: 0 auto; width: fit-content; max-width: calc(100% - 28px);
+  padding: 7px 14px; font-weight: 700; line-height: 1.22; text-align: center; background: #fff; border: var(--trait) solid #000; border-radius: 4px; pointer-events: none;
+}
+.consigne:empty { display: none; }
+.consigne[data-ton="bien"] { background: #cfeeb0; }
+.consigne[data-ton="mal"] { color: #fff; background: var(--tomate); }
+
+.coloris, .question { position: absolute; inset: 0; padding: 8px 22px 20px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.coloris > *:not(.decor), .question > *:not(.decor) { position: relative; }
+.coloris { justify-content: flex-start; padding-top: 14px; }
+.question { justify-content: flex-start; padding-top: clamp(4px, 3dvh, 30px); }
+.nuancier { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.nuancier button { height: clamp(76px, 17dvh, 128px); display: flex; align-items: end; background: var(--f); border: var(--trait) solid #000; border-radius: 4px; }
+.nuancier span { flex: 1; padding: 5px 9px; font-weight: 700; font-size: 16px; line-height: 1.15; text-align: left; background: #fff; border-top: var(--trait) solid #000; }
+.coloris.clos button:not(.choisi) { opacity: .28; }
+.attente { min-height: 25px; font-weight: 700; }
+.rappel { font-size: 22px; font-weight: 700; }
+.enonce { font-size: clamp(28px, 8.6vw, 40px); line-height: 1.08; font-weight: 700; text-wrap: balance; min-height: 3.24em; }
+.votes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.votes .gros { min-height: 84px; font-size: 28px; color: #000; background: #fff; }
+.votes .gros:disabled { border-style: solid; opacity: .3; background: #fff; }
+.votes .choisi:disabled { opacity: 1; background: var(--bouleau); }
+.retour { min-height: 78px; display: grid; gap: 8px; align-content: start; }
+.retour strong { font-size: 21px; display: block; }
+
+/* ---------- Le rapport ---------- */
+
+.rapport .carte { position: absolute; top: 0; left: 0; right: 0; height: 40%; padding: 12px 20px; display: grid; align-content: center; gap: 6px; }
+.compte { display: flex; align-items: center; gap: 12px; font-size: 27px; font-weight: 700; line-height: 1; }
+.compte svg { height: clamp(46px, 9dvh, 66px); overflow: visible; }
+.verdict { font-weight: 700; font-size: 20px; line-height: 1.2; }
+.detail { font-size: 16px; line-height: 1.25; }
+.rapport .gros { min-height: 48px; padding-inline: 16px; font-size: 18px; }
+
+/* ---------- Couché ---------- */
+
+@media (min-aspect-ratio: 115/100) {
+  .accueil .textes { width: 58%; height: 100%; justify-content: center; gap: 12px; padding-block: 8px; }
+  .catalogue { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 6px 16px; padding: 8px 16px; }
+  .catalogue .entete, [data-cote] .catalogue .entete { padding: 0; }
+  .catalogue .titre { display: none; }
+  .reglages { position: relative; inset: auto; }
+  [data-cote="1"] .catalogue { flex-direction: row-reverse; }
+  [data-cote="1"] .reglages { flex-direction: row-reverse; }
+  .volets { grid-template: 1fr / 44fr 56fr; }
+  .notice { border-block: 0; border-top: var(--trait) solid #000; border-right: var(--trait) solid #000; }
+  .etabli { flex-direction: row; align-items: center; }
+  .etabli .dessin { width: auto; min-width: 0; height: 100%; }
+  .action { width: 150px; flex: none; }
+  .action .gros { padding-inline: 10px; }
+  .consigne { top: -46px; left: 210px; right: 156px; max-width: none; }
+  .coloris, .question { padding-block: 0 10px; gap: 10px; }
+  .nuancier { grid-template-columns: repeat(4, 1fr); }
+  .enonce { font-size: 30px; min-height: 2.16em; }
+  .retour { min-height: 56px; }
+  .retour:has(button) { grid-template-columns: 1fr auto auto; align-items: center; }
+  .rapport .carte { width: 50%; height: 100%; }
+  [data-cote="0"] .rapport .carte { right: auto; }
+  [data-cote="1"] .rapport .carte { left: auto; }
+  [data-cote="1"] .accueil .textes { margin-left: auto; }
+}
+@media (max-height: 560px) {
+  body { font-size: 16px; line-height: 1.3; }
+  .gros { min-height: 46px; font-size: 17px; }
+  .volets { grid-template-rows: 40fr 60fr; }
+  .votes .gros { min-height: 60px; font-size: 24px; }
+  .centre .papier { padding: 14px 18px; gap: 9px; }
+  .verdict { font-size: 18px; }
+}
+@media (max-height: 560px) and (min-aspect-ratio: 115/100) { .volets { grid-template-rows: 1fr; } }
+/* Un petit téléphone couché, avec les barres du navigateur : il reste à peine 270 pixels de haut. */
+@media (max-height: 310px) and (min-aspect-ratio: 115/100) {
+  h2 { font-size: 22px; }
+  .accueil .textes { gap: 8px; }
+  .accueil .titre svg { max-height: 20dvh; }
+  .accueil .papier { padding: 10px 16px 12px; gap: 6px; }
+  .centre { padding-block: 6px; }
+  .centre .papier { padding: 8px 18px 12px; gap: 6px; }
+  .question { padding-top: 4px; gap: 7px; }
+  .rappel { font-size: 18px; }
+  .enonce { font-size: 24px; min-height: 1.1em; }
+  .votes .gros { min-height: 52px; }
+}
+@media (max-width: 760px) and (min-aspect-ratio: 115/100) {
+  .partie:has(.consigne) .barre h1 { visibility: hidden; }
+  .consigne { left: 62px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titre .branle { animation: none; }
+  .glisse { transition-duration: .01s; }
+}

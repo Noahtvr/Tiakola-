@@ -7,6 +7,7 @@
   'use strict';
 
   const CADENCE = 1 / 25; // on n'écrit pas plus souvent que ça
+  const REPRISE = 2;      // en dessous, en secondes, une coupure est une simple reprise de connexion
 
   /**
    * `etat` vaut « cherche » (pas encore de réponse), « ouvert », « coupe » (ça va revenir)
@@ -16,15 +17,22 @@
     let room = null;
     let voisins = [];
     let dernierEnvoi = -Infinity;
+    let coupeDepuis = null;
 
     const salon = {
       etat: 'cherche',
       /** À appeler à chaque image, avec l'heure en secondes. */
       battre(t) {
-        liaison.recevoir(salon.etat === 'ouvert' ? voisins : [], t);
+        coupeDepuis = salon.etat === 'coupe' ? coupeDepuis ?? t : null;
+        // Tant qu'on ne joue pas ensemble, une reprise de connexion n'efface pas l'autre pour si peu.
+        const reprise = coupeDepuis !== null && t - coupeDepuis < REPRISE && !liaison.relie;
+        liaison.recevoir(salon.etat === 'ouvert' || reprise ? voisins : [], t);
         liaison.battre(t);
-        if (!room || t - dernierEnvoi < CADENCE) return;
-        const patch = liaison.changements();
+        if (t - dernierEnvoi >= CADENCE) salon.pousser(t);
+      },
+      /** Envoie ce qui a changé, sans attendre son tour. */
+      pousser(t) {
+        const patch = room && liaison.changements();
         if (!patch) return;
         dernierEnvoi = t;
         room.presence(patch).catch(() => {

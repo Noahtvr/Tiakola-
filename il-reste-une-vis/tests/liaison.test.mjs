@@ -247,12 +247,11 @@ test('le fantôme d’une page rechargée ne cache pas la nouvelle', () => {
   const { m, a, b } = duo();
   const souvenir = JSON.parse(JSON.stringify(b.souvenir()));
   const c = m.ajouter('zzzzzz', { souvenir }); // l'ancienne page b est encore annoncée par le réseau
-  m.avancer(0.5);
-  assert.equal(a.relie, false, 'la nouvelle page n’est pas encore prête');
-  c.appeler();
+  m.avancer(1);
+  assert.ok(a.relie && c.relie, 'reliés malgré le fantôme');
   m.partir(b);
   m.avancer(1);
-  assert.ok(a.relie && c.relie);
+  assert.ok(a.relie && c.relie, 'et toujours une fois le fantôme parti');
 });
 
 test('deux onglets dupliqués, au même nom, finissent par se trouver', () => {
@@ -286,7 +285,7 @@ test('les données d’un autre jeu, ou sans queue ni tête, sont ignorées', ()
 
 test('les valeurs reçues sont ramenées dans leurs bornes', () => {
   const lu = Liaison.lire({
-    jeu: Liaison.JEU, siege: 'bbbbbb', pret: 1, avec: 'aaaaaa<script>', echange: 1.5, mur: 99, taille: [1e9, 'a'],
+    jeu: Liaison.JEU, siege: 'bbbbbb', pret: 1, avec: 'aaaaaa<script>', echange: 1.5, mur: 99, taille: [1e9, 'a'], libre: { scene: '<b>', h: -5 },
     partie: { n: -3, cle: '../..', colis: 42, lot: 1e9 },
     pas: { cle: {}, rang: 1e9, fautes: [9, -1, 'x', 1], coloris: 77, pieces: [[1, 2, 3, 99], 'x'], lampes: [5, 0], votes: 'mtx', temps: Infinity, envois: [[1, 5000], 'x'] },
     vif: { a: 1, b: NaN, c: '2', 'd-1': 4, e: 1e99 },
@@ -294,6 +293,7 @@ test('les valeurs reçues sont ramenées dans leurs bornes', () => {
   assert.equal(lu.avec, '');
   assert.ok(Number.isInteger(lu.echange) && Number.isInteger(lu.mur) && lu.mur < 6);
   for (const cote of lu.taille) assert.ok(cote >= 200 && cote <= 3000);
+  assert.deepEqual(lu.libre, { scene: '', h: 0 });
   assert.ok(lu.partie.n >= 0 && lu.partie.colis >= -1 && lu.partie.colis <= 4 && lu.partie.lot <= 999);
   assert.equal(lu.partie.cle, '');
   assert.ok(lu.pas.rang <= 40);
@@ -351,4 +351,88 @@ test('sans liaison, on avance seul de son côté avec le même lot', () => {
   assert.equal(l.relie, false);
   l.quitter();
   assert.equal(l.seul, false);
+});
+
+/* ---------- Deux téléphones qui n'ont pas la même taille ---------- */
+
+test('un dessin à cheval se règle sur le plus petit des deux écrans', () => {
+  const { m, a, b } = duo();
+  a.moi.taille = [412, 780];
+  b.moi.taille = [375, 553];
+  a.aDeux('accueil', 412, 780, 380);
+  b.aDeux('accueil', 375, 553, 171);
+  m.avancer(1);
+  const commun = { l: 375, h: 553, libre: 171 };
+  assert.deepEqual(a.aDeux('accueil', 412, 780, 380), commun);
+  assert.deepEqual(b.aDeux('accueil', 375, 553, 171), commun);
+});
+
+test('la place libre commune est la plus petite des deux, même si elle est sur le grand écran', () => {
+  const { m, a, b } = duo();
+  a.moi.taille = [412, 780];
+  b.moi.taille = [375, 553];
+  a.aDeux('questions', 412, 730, 90);
+  b.aDeux('questions', 375, 503, 130);
+  m.avancer(1);
+  assert.deepEqual(a.aDeux('questions', 412, 730, 90), { l: 375, h: 503, libre: 90 });
+  assert.deepEqual(b.aDeux('questions', 375, 503, 130), { l: 375, h: 503, libre: 90 });
+});
+
+test('le premier arrivé sur un écran se cale déjà sur la taille de l’autre', () => {
+  const { m, a, b } = duo();
+  a.moi.taille = [412, 780];
+  b.moi.taille = [375, 553];
+  b.aDeux('drap', 375, 503);
+  m.avancer(1);
+  assert.deepEqual(a.aDeux('rapport', 412, 780), { l: 375, h: 553, libre: 553 }, 'la place libre du drap ne compte pas ici');
+});
+
+test('deux téléphones pareils gardent toute leur place', () => {
+  const { m, a, b } = duo();
+  for (const l of [a, b]) { l.moi.taille = [390, 660]; l.aDeux('catalogue', 390, 660, 560); }
+  m.avancer(1);
+  assert.deepEqual(a.aDeux('catalogue', 390, 660, 560), { l: 390, h: 660, libre: 560 });
+});
+
+test('sans voisin, ou si l’un est debout et l’autre couché, chacun garde sa place', () => {
+  const l = Liaison.creer({ siege: 'aaaaaa', alea: Math.random });
+  assert.deepEqual(l.aDeux('accueil', 412, 780, 380), { l: 412, h: 780, libre: 380 });
+  const { m, a, b } = duo();
+  a.moi.taille = [412, 780];
+  b.moi.taille = [780, 340];
+  b.aDeux('accueil', 780, 340, 340);
+  m.avancer(1);
+  assert.deepEqual(a.aDeux('accueil', 412, 780, 380), { l: 412, h: 780, libre: 380 });
+});
+
+/* ---------- Avant même de caresser le chien ---------- */
+
+test('dès qu’une seule autre page est ouverte, chacun montre déjà sa moitié du chien', () => {
+  const creer = (siege) => Liaison.creer({ siege, alea: () => 0.5 });
+  const [a, b, c] = ['aaaaaa', 'bbbbbb', 'cccccc'].map(creer);
+  b.recevoir([], 0);
+  assert.equal(b.cote, 0, 'tout seul, on montre l’arrière');
+  a.recevoir([b.moi], 0);
+  b.recevoir([a.moi], 0);
+  assert.deepEqual([a.cote, b.cote], [0, 1]);
+  assert.equal(b.relie, false);
+  b.recevoir([a.moi, c.moi], 1);
+  assert.equal(b.cote, 0, 'à trois, on ne sait pas encore avec qui on jouera');
+});
+
+test('une page rechargée se remet en place toute seule, mais pas une page oubliée depuis longtemps', () => {
+  const a = Liaison.creer({ siege: 'aaaaaa' });
+  const b = Liaison.creer({ siege: 'bbbbbb' });
+  a.appeler(); b.appeler();
+  for (let t = 0; t < 1; t += 0.04) { a.recevoir([b.moi], t); b.recevoir([a.moi], t); a.battre(t); b.battre(t); }
+  assert.equal(b.relie, true);
+  const souvenir = JSON.parse(JSON.stringify(b.souvenir()));
+
+  const revenue = Liaison.creer({ siege: 'cccccc', souvenir, maintenant: souvenir.quand + 60e3 });
+  assert.equal(revenue.moi.pret, 1, 'une minute après, inutile de recaresser le chien');
+  for (let t = 1; t < 3; t += 0.04) { a.recevoir([revenue.moi], t); revenue.recevoir([a.moi], t); a.battre(t); revenue.battre(t); }
+  assert.equal(revenue.relie, true);
+
+  const oubliee = Liaison.creer({ siege: 'cccccc', souvenir, maintenant: souvenir.quand + 3600e3 });
+  assert.equal(oubliee.moi.pret, 0, 'une heure après, on redemande');
 });

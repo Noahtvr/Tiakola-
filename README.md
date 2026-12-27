@@ -3,6 +3,8 @@
 Un jeu à deux, sur le même écran. Chacun dirige une grue en papier ; un fil rouge les relie.
 À vous deux, attrapez mille petites grues, et vous aurez droit à un vœu.
 
+Chacun préfère son téléphone ? L'autre jeu de ce dépôt se joue sur deux : [**Il reste une vis**](il-reste-une-vis/).
+
 ![Deux grues en origami, une blanche et une rouge, tendent un fil rouge couvert de petites grues violettes sur un tissu indigo à moitié brodé.](docs/apercu.jpg)
 
 ## Jouer

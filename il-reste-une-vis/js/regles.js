@@ -145,7 +145,7 @@
     return { cotes };
   }
 
-  const MOTIFS_FIL = ['uni', 'raye', 'pois', 'zigzag', 'tresse', 'tirets'];
+  const MOTIFS_FIL = ['uni', 'raye', 'pois', 'blocs', 'ligne', 'tirets'];
   const NB_TEINTES_FIL = 5;
 
   /** Des fils à brancher sur des bornes aux symboles bizarres. Les bornes 2n et 2n+1 se ressemblent. */

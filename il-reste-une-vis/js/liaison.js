@@ -14,6 +14,7 @@
   const ABANDON = 3;       // secondes d'absence avant d'accepter quelqu'un d'autre
   const SOSIE = 8;         // secondes avant de changer de nom si une autre page porte le même
   const MEMOIRE = 3 * 3600e3;
+  const RETOUR = 15 * 60e3; // au-delà, une page rechargée attend une nouvelle caresse
   const NB_MURS = 6;
   const RANG_MAX = 40;
 
@@ -26,10 +27,11 @@
   const entier = (v, min, max, defaut) => (Number.isInteger(v) ? Math.min(max, Math.max(min, v)) : defaut);
   const reel = (v, min, max, defaut) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : defaut);
   const mot = (v, forme) => (typeof v === 'string' && forme.test(v) ? v : '');
-  const liste = (v, max, lire) => (Array.isArray(v) ? v.slice(0, max).map(lire) : []);
+  const liste = (v, max, chacun) => (Array.isArray(v) ? v.slice(0, max).map(chacun) : []);
   const objet = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const SIEGE = /^[a-z0-9]{6,12}$/;
   const CLE = /^[a-z0-9]{0,8}$/;
+  const couche = ([l, h]) => l > h * 1.15; // comme dans style.css
 
   function lirePartie(brut) {
     const p = objet(brut);
@@ -66,6 +68,7 @@
       echange: entier(e.echange, 0, 1e6, 0),
       mur: entier(e.mur, -1, NB_MURS - 1, -1),
       taille: [0, 1].map((i) => entier(objet(e.taille)[i] ?? e.taille?.[i], 200, 3000, [390, 660][i])),
+      libre: { scene: mot(objet(e.libre).scene, /^[a-z]{1,12}$/), h: entier(objet(e.libre).h, 0, 3000, 0) },
       partie: lirePartie(e.partie),
       pas: lirePas(e.pas),
       vif,
@@ -83,11 +86,12 @@
       jeu: JEU,
       siege: valable ? garde.siege : siege,
       vie: valable ? entier(garde.vie, 1, 1e6, 1) + 1 : 1, // une page rechargée passe devant son propre fantôme
-      pret: 0,
+      pret: valable && garde.pret === 1 && maintenant - garde.quand < RETOUR ? 1 : 0,
       avec: '',
       echange: valable ? entier(garde.echange, 0, 1e6, 0) : 0,
       mur: valable ? entier(garde.mur, -1, NB_MURS - 1, -1) : -1,
       taille: [390, 660],
+      libre: { scene: '', h: 0 },
       partie: valable ? lirePartie(garde.partie) : partieVide(),
       pas: valable ? lirePas(garde.pas) : pasVide(),
       vif: {},
@@ -109,10 +113,30 @@
       seul: false,        // partie jouée sans liaison
       coteSeul: 0,
 
+      /** L'autre téléphone. Avant d'être reliés, on se fie à la page voisine s'il n'y en a qu'une. */
+      get voisin() { return l.autre ?? (voisins.length === 1 ? voisins[0] : null); },
+
+      /** 0 à gauche, 1 à droite. */
       get cote() {
         if (l.seul) return l.coteSeul;
-        if (!l.autre) return 0;
-        return (Number(moi.siege > l.autre.siege) + moi.echange + l.autre.echange) % 2;
+        const lui = l.voisin;
+        return lui ? (Number(moi.siege > lui.siege) + moi.echange + lui.echange) % 2 : 0;
+      },
+
+      /** Le mur d'à côté : -1 si l'autre n'a pas choisi, null si on ne le connaît pas encore. */
+      get murVoisin() { return l.voisin?.mur ?? null; },
+
+      /**
+       * La place qui existe sur les deux écrans, en largeur, en hauteur et sous le texte. Un dessin à cheval s'y tient :
+       * sinon, entre un grand et un petit téléphone, ses moitiés ne se rejoindraient pas. On donne la place qu'on a ici.
+       */
+      aDeux(scene, large, haut, libre = haut) {
+        const ici = Math.max(0, Math.round(libre));
+        moi.libre = { scene, h: ici };
+        const lui = l.voisin;
+        if (!lui || couche(moi.taille) !== couche(lui.taille)) return { l: large, h: haut, libre: ici };
+        const [enL, enH] = [0, 1].map((i) => Math.max(0, moi.taille[i] - lui.taille[i]));
+        return { l: large - enL, h: haut - enH, libre: lui.libre.scene === scene ? Math.min(ici, lui.libre.h) : Math.max(0, ici - enH) };
       },
 
       /** L'avancement de l'autre dans cette partie ; celui d'une ancienne partie ne compte pas. */
@@ -241,7 +265,7 @@
 
       oublierLesEnvois() { envoye.clear(); },
 
-      souvenir: () => ({ siege: moi.siege, vie: moi.vie, echange: moi.echange, mur: moi.mur, partie: moi.partie, pas: moi.pas, quand: Date.now() }),
+      souvenir: () => ({ siege: moi.siege, vie: moi.vie, pret: moi.pret, echange: moi.echange, mur: moi.mur, partie: moi.partie, pas: moi.pas, quand: Date.now() }),
     };
 
     function lacher() {

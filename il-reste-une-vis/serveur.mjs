@@ -38,7 +38,11 @@ function salonDansLaPage() {
   };
 
   const source = new EventSource(`/__salon?qui=${moi}`);
-  source.onopen = () => { signaler(true); poster(); };
+  source.onopen = () => {
+    for (const cle of [...pairs.keys()]) if (cle !== moi) pairs.delete(cle); // le serveur redit qui est encore là
+    signaler(true);
+    poster();
+  };
   source.onerror = () => signaler(false);
   source.onmessage = ({ data }) => {
     const { qui, presence } = JSON.parse(data);

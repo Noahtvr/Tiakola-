@@ -82,6 +82,56 @@ test('une coupure se voit au bout de quelques secondes, un refus définitif tout
   assert.equal(salon.etat, 'absent');
 });
 
+test('une micro-coupure n’efface pas l’autre de l’accueil, une vraie si', async () => {
+  const p = faussePiece(); const a = liaison('aaaaaa'); const b = liaison('bbbbbb');
+  const salon = Salon.brancher(p.claude, a);
+  await souffler();
+  p.connexion(true);
+  p.pairs({ peers: [pair(b.moi)] });
+  salon.battre(10);
+  assert.ok(a.enFace);
+  p.connexion(false);
+  salon.battre(10.1);
+  salon.battre(11.5);
+  assert.ok(a.enFace, 'claude.ai refait sa connexion de temps en temps : ça ne dure qu’un instant');
+  salon.battre(12.5);
+  assert.equal(a.enFace, false);
+  p.connexion(true);
+  salon.battre(12.6);
+  assert.ok(a.enFace);
+});
+
+test('en pleine partie, la coupure se voit toujours en trois secondes', async () => {
+  const p = faussePiece(); const a = liaison('aaaaaa'); const b = liaison('bbbbbb');
+  const salon = Salon.brancher(p.claude, a);
+  await souffler();
+  p.connexion(true);
+  a.appeler(); b.appeler();
+  let t = 1;
+  for (; t < 3; t += 0.05) { p.pairs({ peers: [pair(b.moi)] }); salon.battre(t); b.recevoir([a.moi], t); b.battre(t); }
+  p.connexion(false);
+  const debut = t;
+  while (a.relie && t < debut + 10) { salon.battre(t); t += 0.05; }
+  assert.ok(t - debut > 2.5 && t - debut < 3.3, `vue après ${(t - debut).toFixed(1)} s`);
+  for (let i = 0; i < 20; i++) { salon.battre(t); t += 0.05; assert.equal(a.relie, false); }
+});
+
+test('une page qui se cache envoie son dernier état sans attendre son tour', async () => {
+  const p = faussePiece(); const a = liaison();
+  const salon = Salon.brancher(p.claude, a);
+  salon.pousser(0);
+  await souffler();
+  p.connexion(true);
+  salon.battre(1);
+  a.moi.vif = { z: 1 };
+  salon.battre(1.01);
+  assert.equal(p.envois.length, 1);
+  salon.pousser(1.01);
+  assert.deepEqual(p.envois.at(-1), { vif: { z: 1 } });
+  salon.pousser(1.02);
+  assert.equal(p.envois.length, 2, 'rien de neuf, rien à dire');
+});
+
 test('un envoi refusé repart en entier, une seconde plus tard', async () => {
   const p = faussePiece(); p.refus = true;
   const a = liaison();
