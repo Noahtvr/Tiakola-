@@ -9,37 +9,63 @@
   const MOTIFS_PAR_NUIT = 6;
   const VOEU = 1000;
 
-  /** `vus` : les dangers déjà expliqués, qu'on ne réexplique pas. */
+  /**
+   * `partie` : combien de fois on est reparti de zéro. `voeux` : combien de vœux déjà faits.
+   * `vus` : les conseils déjà donnés, qu'on ne redonne pas.
+   */
   function neuf() {
-    return { nuit: 1, motif: 0, grues: 0, son: true, vus: [] };
+    return { partie: 1, nuit: 1, motif: 0, grues: 0, voeux: 0, son: true, vus: [] };
   }
+
+  const entier = (v, min, defaut) => (Number.isInteger(v) && v >= min ? v : defaut);
 
   /** Remet d'aplomb un carnet lu quelque part, ou rend null s'il n'a pas de sens. */
   function verifier(brut) {
     if (!brut || typeof brut !== 'object') return null;
-    const { nuit, motif, grues, son, vus } = brut;
+    const { partie, nuit, motif, grues, voeux, son, vus } = brut;
     const valide = Number.isInteger(nuit) && nuit >= 1
       && Number.isInteger(motif) && motif >= 0 && motif < MOTIFS_PAR_NUIT
       && Number.isInteger(grues) && grues >= 0;
     if (!valide) return null;
-    return { nuit, motif, grues, son: son !== false, vus: Array.isArray(vus) ? vus.filter((v) => typeof v === 'string') : [] };
+    return {
+      partie: entier(partie, 1, 1), nuit, motif, grues, voeux: entier(voeux, 0, 0),
+      son: son !== false, vus: Array.isArray(vus) ? vus.filter((v) => typeof v === 'string') : [],
+    };
   }
 
   /** Compte les grues d'un motif fini et avance au suivant. */
   function finirMotif(carnet, cible) {
-    const voeuxAvant = Math.floor(carnet.grues / VOEU);
     carnet.grues += cible;
     carnet.motif = (carnet.motif + 1) % MOTIFS_PAR_NUIT;
     const nuitFinie = carnet.motif === 0;
     if (nuitFinie) carnet.nuit++;
-    return { nuitFinie, voeu: Math.floor(carnet.grues / VOEU) > voeuxAvant };
+    return { nuitFinie };
+  }
+
+  /** Mille grues attrapées et pas encore de vœu : il attend, même si la page a été fermée entre-temps. */
+  const voeuDu = (carnet) => Math.floor(carnet.grues / VOEU) > carnet.voeux;
+
+  function exaucer(carnet) {
+    carnet.voeux = Math.floor(carnet.grues / VOEU);
+  }
+
+  function repartir(carnet) {
+    return { ...neuf(), partie: carnet.partie + 1, son: carnet.son };
+  }
+
+  /** Vrai si `a` est plus avancé que `b` : une partie recommencée d'abord, puis les grues, puis les vœux. */
+  function devance(a, b) {
+    if (!b) return a.partie > 1 || a.grues > 0;
+    const cle = ['partie', 'grues', 'voeux'].find((c) => a[c] !== b[c]);
+    return cle !== undefined && a[cle] > b[cle];
   }
 
   /** De deux progressions, garde la plus avancée ; le réglage du son reste celui d'ici. */
   function fusionner(ici, ailleurs) {
     const autre = verifier(ailleurs);
-    if (!autre || autre.grues <= ici.grues) return ici;
-    return { ...autre, son: ici.son, vus: [...new Set([...ici.vus, ...autre.vus])] };
+    if (!autre || !devance(autre, ici)) return ici;
+    const vus = autre.partie === ici.partie ? [...new Set([...ici.vus, ...autre.vus])] : autre.vus;
+    return { ...autre, son: ici.son, vus };
   }
 
   function creerMemoire(stockage) {
@@ -78,7 +104,7 @@
         if (meilleur !== memoire.carnet) {
           memoire.carnet = meilleur;
           quandRepris();
-        } else if (!lue.metadata.fromCache && memoire.carnet.grues > (enLigne?.grues ?? 0)) {
+        } else if (!lue.metadata.fromCache && devance(memoire.carnet, enLigne)) {
           await page.set({ ...memoire.carnet });
         }
       };
@@ -93,5 +119,5 @@
     } catch { /* pas de sauvegarde en ligne ici : celle du navigateur suffit */ }
   }
 
-  racine.Carnet = { VOEU, neuf, finirMotif, fusionner, creerMemoire, brancher };
+  racine.Carnet = { VOEU, neuf, finirMotif, voeuDu, exaucer, repartir, fusionner, creerMemoire, brancher };
 })(globalThis);

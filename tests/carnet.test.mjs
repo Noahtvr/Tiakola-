@@ -22,7 +22,7 @@ test('un carnet neuf ouvre la première nuit, au premier motif', () => {
 
 test('finir un motif compte ses grues et passe au suivant', () => {
   const carnet = Carnet.neuf();
-  assert.deepEqual(Carnet.finirMotif(carnet, 20), { nuitFinie: false, voeu: false });
+  assert.deepEqual(Carnet.finirMotif(carnet, 20), { nuitFinie: false });
   assert.deepEqual([carnet.nuit, carnet.motif, carnet.grues], [1, 1, 20]);
 });
 
@@ -33,13 +33,41 @@ test('le sixième motif clôt la nuit', () => {
   assert.deepEqual([carnet.nuit, carnet.motif, carnet.grues], [2, 0, 200]);
 });
 
+/** Joue des nuits entières ; rend les nuits au bout desquelles un vœu était dû. */
+function jouerDesNuits(carnet, combien) {
+  const voeux = [];
+  for (let i = 0; i < combien; i++) {
+    const { nuit } = carnet;
+    for (const cible of CIBLES) Carnet.finirMotif(carnet, cible);
+    if (Carnet.voeuDu(carnet)) voeux.push(nuit);
+  }
+  return voeux;
+}
+
 test('le vœu arrive à la fin de la cinquième nuit, puis tous les mille grues', () => {
   const carnet = Carnet.neuf();
-  const voeux = [];
-  for (let nuit = 1; nuit <= 10; nuit++) {
-    for (const cible of CIBLES) if (Carnet.finirMotif(carnet, cible).voeu) voeux.push(nuit);
-  }
-  assert.deepEqual(voeux, [5, 10]);
+  assert.deepEqual(jouerDesNuits(carnet, 5), [5]);
+  Carnet.exaucer(carnet);
+  assert.equal(Carnet.voeuDu(carnet), false);
+  assert.deepEqual(jouerDesNuits(carnet, 5), [10]);
+});
+
+test('un vœu dû attend, même si la page se ferme avant qu’on l’ait fait', () => {
+  const local = stockage();
+  const avant = Carnet.creerMemoire(local);
+  jouerDesNuits(avant.carnet, 5);
+  avant.garder();
+  const apres = Carnet.creerMemoire(local);
+  assert.equal(Carnet.voeuDu(apres.carnet), true);
+  Carnet.exaucer(apres.carnet);
+  apres.garder();
+  assert.equal(Carnet.voeuDu(Carnet.creerMemoire(local).carnet), false);
+});
+
+test('repartir de zéro oublie tout, sauf le réglage du son', () => {
+  const carnet = { ...Carnet.neuf(), nuit: 3, motif: 2, grues: 445, son: false, vus: ['pluie'] };
+  const { nuit, motif, grues, son, vus } = Carnet.repartir(carnet);
+  assert.deepEqual({ nuit, motif, grues, son, vus }, { nuit: 1, motif: 0, grues: 0, son: false, vus: [] });
 });
 
 test('la progression survit à la fermeture de la page', () => {
@@ -74,6 +102,21 @@ test('entre deux appareils, la progression la plus avancée l’emporte', () => 
   assert.equal(Carnet.fusionner(ici, ailleurs).son, false, 'le réglage du son reste celui de cet appareil');
   assert.deepEqual(Carnet.fusionner(ici, null), ici);
   assert.deepEqual(Carnet.fusionner(ici, { grues: 'mille' }), ici);
+});
+
+test('entre deux appareils, un vœu déjà fait n’est plus à faire', () => {
+  const ici = { ...Carnet.neuf(), nuit: 6, grues: 1000 };
+  const ailleurs = { ...ici };
+  Carnet.exaucer(ailleurs);
+  assert.equal(Carnet.voeuDu(Carnet.fusionner(ici, ailleurs)), false);
+  assert.equal(Carnet.voeuDu(Carnet.fusionner(ailleurs, ici)), false);
+});
+
+test('entre deux appareils, une partie recommencée l’emporte sur l’ancienne', () => {
+  const ancienne = { ...Carnet.neuf(), nuit: 4, motif: 1, grues: 620 };
+  const nouvelle = Carnet.repartir(ancienne);
+  assert.equal(Carnet.fusionner(nouvelle, ancienne).grues, 0);
+  assert.equal(Carnet.fusionner(ancienne, nouvelle).grues, 0);
 });
 
 test('cinq nuits de jeu ne posent jamais deux fois la même question', () => {
@@ -138,6 +181,19 @@ test('en ligne, une vieille progression n’écrase jamais une plus récente', a
   Carnet.finirMotif(memoire.carnet, 20);
   await memoire.garder();
   assert.equal(serveur.contenu.grues, 400);
+});
+
+test('en ligne, un vœu fait et une partie recommencée sont envoyés aussi', async () => {
+  const { serveur, claude } = claudeEnLigne({ contenu: { ...Carnet.neuf(), nuit: 6, grues: 1000 } });
+  const memoire = Carnet.creerMemoire(stockage());
+  await Carnet.brancher(memoire, claude);
+  Carnet.exaucer(memoire.carnet);
+  await memoire.garder();
+  assert.equal(Carnet.voeuDu(serveur.contenu), false);
+  memoire.carnet = Carnet.repartir(memoire.carnet);
+  await memoire.garder();
+  assert.equal(serveur.contenu.grues, 0);
+  assert.equal(memoire.carnet.grues, 0);
 });
 
 test('en ligne, une lecture non confirmée ne déclenche aucune écriture', async () => {

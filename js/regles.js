@@ -199,6 +199,20 @@
     return { noeuds, coupe: null, coupeA: 0, abri: 0, reprises: [] };
   }
 
+  /** Donne au fil la forme d'une ligne quelconque tendue entre les deux becs, sans élan. */
+  function poserLeFil(partie, ligne) {
+    const n = partie.fil.noeuds;
+    n.forEach((noeud, i) => {
+      const place = (i / (n.length - 1)) * (ligne.length - 1);
+      const k = Math.min(ligne.length - 2, Math.floor(place));
+      const t = place - k;
+      noeud.x = ligne[k].x + (ligne[k + 1].x - ligne[k].x) * t;
+      noeud.y = ligne[k].y + (ligne[k + 1].y - ligne[k].y) * t;
+      noeud.px = noeud.x;
+      noeud.py = noeud.y;
+    });
+  }
+
   function avancerFil(partie) {
     const { noeuds: n, coupe } = partie.fil;
     const dernier = n.length - 1;
@@ -614,5 +628,5 @@
     partie.fil.noeuds = creerFil(bec(partie.grues[0]), bec(partie.grues[1])).noeuds;
   }
 
-  racine.Regles = { LONGUEUR, dimensionsMonde, bec, creerPartie, avancer, redimensionner, ajouterVolante, ajouterGoutte, ajouterCiseaux };
+  racine.Regles = { LONGUEUR, dimensionsMonde, bec, creerPartie, avancer, redimensionner, poserLeFil, ajouterVolante, ajouterGoutte, ajouterCiseaux };
 })(globalThis);

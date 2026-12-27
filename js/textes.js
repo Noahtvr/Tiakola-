@@ -1,5 +1,6 @@
 /*
- * Les mots du jeu : le nom et le sens des six motifs, et les questions posées entre deux motifs.
+ * Les mots du jeu : le nom et le sens des six motifs, les questions posées entre deux motifs,
+ * et les astuces données quand le fil lâche.
  * Pour changer une question, il suffit de la réécrire ici. Il y en a cinq par motif, une par nuit.
  */
 (function (racine) {
@@ -74,6 +75,12 @@
     },
   ];
 
+  const ASTUCES = [
+    'Les ciseaux visent le milieu du fil : volez entre eux et lui.',
+    'Juste après le nœud, le fil est à l’abri deux secondes. C’est le moment de chasser les ciseaux.',
+    'Partagez-vous le ciel : une grue surveille le haut, l’autre le bas.',
+  ];
+
   /** La question d'un motif pour une nuit donnée ; elles reviennent au bout de cinq nuits. */
   function question(motif, nuit) {
     const { questions } = MOTIFS[motif];
@@ -89,5 +96,5 @@
       .replace(/ »/g, '\u00a0»');
   }
 
-  racine.Textes = { MOTIFS, question, typo };
+  racine.Textes = { MOTIFS, ASTUCES, question, typo };
 })(globalThis);

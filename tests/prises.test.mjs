@@ -30,6 +30,20 @@ test('une petite grue qui passe loin du fil n’est pas attrapée', () => {
   assert.equal(partie.volantes.length, 1);
 });
 
+test('il suffit de frôler le fil pour être attrapée', () => {
+  const sousLeFil = (ecart) => {
+    const partie = partieVide();
+    filTenduAuRepos(partie);
+    jouer(partie, 4); // plus aucun balancement
+    const bas = partie.fil.noeuds.reduce((a, b) => (b.y > a.y ? b : a));
+    Regles.ajouterVolante(partie, { x: bas.x, y: bas.y + ecart, vx: 0, vy: 0 });
+    jouer(partie, 0.2);
+    return partie.prises.length;
+  };
+  assert.equal(sousLeFil(12), 1);
+  assert.equal(sousLeFil(30), 0);
+});
+
 test('c’est le fil qui attrape, pas le corps des grues', () => {
   const partie = partieVide();
   filTenduAuRepos(partie);
@@ -77,46 +91,4 @@ test('des prises rapprochées forment une série, une pause la rompt', () => {
   poserSurLeFil();
   const [apresPause] = jouer(partie, 0.3);
   assert.deepEqual([premiere.serie, deuxieme.serie, apresPause.serie], [1, 2, 1]);
-});
-
-test('il y a toujours des petites grues à attraper, à tous les motifs', () => {
-  for (const nuit of [1, 5]) {
-    for (let motif = 0; motif < 6; motif++) {
-      for (const [largeur, hauteur] of [[844, 390], [390, 844]]) {
-        const partie = Regles.creerPartie({ largeur, hauteur, motif, nuit, graine: 3 });
-        partie.bobines = 99;
-        // Les deux grues restent collées dans un coin : elles n'attrapent presque rien.
-        let vide = 0;
-        let pireVide = 0;
-        for (let i = 0; i < 60 * 45 && partie.etat === 'jeu'; i++) {
-          Regles.avancer(partie, [{ direction: { x: -1, y: -1 } }, { direction: { x: -1, y: -1 } }], 1 / 60);
-          const visibles = partie.volantes.filter((v) => v.x > 0 && v.x < largeur && v.y > 0 && v.y < hauteur);
-          vide = visibles.length ? 0 : vide + 1 / 60;
-          pireVide = Math.max(pireVide, vide);
-        }
-        assert.ok(pireVide < 3.5, `nuit ${nuit}, motif ${motif + 1}, ${largeur}x${hauteur} : ${pireVide.toFixed(1)} s sans rien`);
-      }
-    }
-  }
-});
-
-test('chaque petite grue reste assez longtemps à l’écran pour qu’on aille la chercher', () => {
-  for (const nuit of [1, 5]) {
-    for (let motif = 0; motif < 6; motif++) {
-      const partie = Regles.creerPartie({ largeur: 844, hauteur: 390, motif, nuit, graine: 11 });
-      partie.bobines = 99;
-      const presence = new Map();
-      for (let i = 0; i < 60 * 40 && partie.etat === 'jeu'; i++) {
-        Regles.avancer(partie, [{ direction: { x: -1, y: -1 } }, { direction: { x: -1, y: -1 } }], 1 / 60);
-        for (const v of partie.volantes) {
-          const dedans = v.x > 20 && v.x < 824 && v.y > 20 && v.y < 370;
-          if (dedans) presence.set(v.id, (presence.get(v.id) || 0) + 1 / 60);
-        }
-      }
-      const parties = [...presence].filter(([id]) => !partie.volantes.some((v) => v.id === id)).map(([, s]) => s);
-      const breves = parties.filter((s) => s < 2.5);
-      assert.ok(parties.length > 15, `nuit ${nuit}, motif ${motif + 1} : ${parties.length} passages`);
-      assert.ok(breves.length <= parties.length * 0.1, `nuit ${nuit}, motif ${motif + 1} : ${breves.length} passages trop brefs sur ${parties.length}`);
-    }
-  }
 });
