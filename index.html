@@ -85,6 +85,13 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10v4h3l4 3.5v-11L8 10z"/><path class="ondes" d="M15.5 9.5a3.6 3.6 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/><path class="croix" d="m16 9.8 4.4 4.4m0-4.4L16 14.2"/></svg>
 </button>
 
+<!-- Sur claude.ai, cette balise se montre et ouvre le partage de la page. Partout ailleurs, elle reste cachée. -->
+<claude-share id="partager" hidden>
+  <button class="rond" type="button" aria-label="Partager le jeu">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5v-10M8.4 8 12 4.4 15.6 8M7.6 11H5.8v9h12.4v-9h-1.8"/></svg>
+  </button>
+</claude-share>
+
 <p id="annonce" class="invisible" aria-live="polite"></p>
 <noscript><p class="etiquette">Ce jeu a besoin de JavaScript pour fonctionner.</p></noscript>
 
