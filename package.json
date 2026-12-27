@@ -1,0 +1,8 @@
+{
+  "name": "au-bout-du-fil",
+  "description": "Un jeu d'adresse coopératif pour deux, sur un seul écran.",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
