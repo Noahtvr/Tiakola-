@@ -85,16 +85,22 @@ test('un mot vu sur une seule annonce, hors de prix, ne dit presque rien', () =>
   assert.ok(rabais < 20, `rabais : ${rabais}`);
 });
 
-/** Un jean ordinaire vaut 30 €. Chacun de ces mots, quand il est seul, en ajoute un peu. */
+/** Un jean ordinaire vaut 30 €. Chacun de ces mots, quand il est seul, le fait valoir un peu plus. */
 const MOTS_CLES = ['premium', 'straight', 'vintage', 'streetwear'];
-const jeans = () => [...Array.from({ length: 5 }, () => rayon('Jean', 30)).flat(), ...MOTS_CLES.flatMap((mot) => rayon(`Jean ${mot}`, 40))];
+const jeans = (seul) => [...Array.from({ length: 5 }, () => rayon('Jean', 30)).flat(), ...MOTS_CLES.flatMap((mot) => rayon(`Jean ${mot}`, seul))];
 
 test('face à des annonces comparables, un titre bourré de mots-clés ne vaut pas plus que le prix du milieu', () => {
-  const connues = jeans(), [bourre, vraie] = [annonce(`Jean ${MOTS_CLES.join(' ')}`, 25), annonce('Jean', 12)];
+  const connues = jeans(40), [bourre, vraie] = [annonce(`Jean ${MOTS_CLES.join(' ')}`, 25), annonce('Jean', 12)];
   const avis = apprendre(connues, { semblables: true })(bourre);
   proche(avis.habituel, 34);
   assert.equal(bonneAffaire(avis, REGLES), false);
   assert.equal(bonneAffaire(apprendre(connues, { semblables: true })(vraie), REGLES), true);
+});
+
+test('des titres bourrés de mots-clés n’ont pas l’air d’affaires, et n’éclipsent pas une vraie', () => {
+  const connues = [...jeans(60), ...Array.from({ length: 10 }, (_, i) => annonce(`Jean ${MOTS_CLES.join(' ')}`, 25 + i % 3))];
+  const avis = apprendre(connues, { semblables: true })(annonce('Jean', 17));
+  assert.ok(avis.aussiBasses < 1, `${avis.aussiBasses} % seraient aussi en dessous de leur prix habituel`);
 });
 
 test('trop peu d’annonces connues : pas d’avis', () => {

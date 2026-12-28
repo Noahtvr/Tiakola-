@@ -9,7 +9,7 @@ export default {
     { nom: "Veste Barbour", lien: "https://www.vinted.fr/catalog?catalog[]=1037&catalog[]=1206&brand_ids[]=46805" },
     { nom: "Polaire Patagonia", lien: "https://www.vinted.fr/catalog?catalog[]=1086&catalog[]=1858&brand_ids[]=90804" },
     { nom: "Dr. Martens 1460", lien: "https://www.vinted.fr/catalog?search_text=1460&brand_ids[]=309" },
-    { nom: "Cocotte Le Creuset", lien: "https://www.vinted.fr/catalog?catalog[]=3507&brand_ids[]=448540" },
+    { nom: "Cocotte Le Creuset", lien: "https://www.vinted.fr/catalog?search_text=cocotte&catalog[]=3507&brand_ids[]=448540" },
   ],
 
   // Une annonce est signalée quand elle remplit ces trois conditions à la fois.

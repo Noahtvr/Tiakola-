@@ -60,7 +60,8 @@ En deux temps :
    font monter ou baisser le prix. Il repère ainsi les nouvelles annonces qui ont l'air bien trop peu chères.
 2. **Il vérifie.** Il ouvre les plus prometteuses, quatre au plus par recherche et par passage, puis compare chacune à une
    centaine d'annonces de même catégorie, même marque et même état. Il ne te signale que celles qui restent à la fois 40 %
-   et 10 € en dessous du prix habituel, et parmi les 5 % les plus en dessous.
+   et 10 € en dessous du prix habituel, et parmi les 5 % les plus en dessous. Par prudence, il ne compte jamais un prix
+   habituel plus haut que le prix du milieu de ces annonces.
 
 Ce qu'il ne sait pas faire :
 
@@ -68,6 +69,8 @@ Ce qu'il ne sait pas faire :
   les avis du vendeur, et paie toujours par Vinted.
 - **Connaître les prix de vente.** Il ne voit que les prix demandés, souvent un peu plus hauts que ce que les gens paient.
 - **Regarder les photos.** Une tache visible mais pas écrite lui échappe.
+- **Reconnaître un accessoire.** Deux poignées rangées parmi les casseroles ont l'air d'une casserole bradée. Si ça revient,
+  ajoute le mot à `motsExclus`.
 
 ## Avec Vinted
 
@@ -75,8 +78,9 @@ Le bot lit Vinted comme un visiteur, sans ton compte. Il n'achète rien et n'éc
 laisse 2,5 secondes entre deux demandes, et s'arrête 10 minutes à 2 heures quand Vinted refuse de répondre.
 
 Les [conditions générales](https://www.vinted.fr/terms_and_conditions) de Vinted interdisent d'utiliser des robots sur le
-site sans son accord. Le risque réaliste est un blocage temporaire de ta connexion : c'est à toi de voir. Garde-le pour ton
-usage personnel, et lance-le depuis chez toi : les serveurs loués et les VPN sont bloqués plus vite.
+site sans son accord, et prévoient le blocage des comptes qui ne les respectent pas. Le bot n'utilise pas ton compte : le
+risque réaliste est un blocage temporaire de ta connexion. C'est à toi de voir. Garde-le pour ton usage personnel, et
+lance-le depuis chez toi : les serveurs loués et les VPN sont bloqués plus vite.
 
 ## Si ça coince
 
