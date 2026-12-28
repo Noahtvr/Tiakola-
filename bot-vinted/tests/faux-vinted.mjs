@@ -19,6 +19,7 @@ export function numeroMarque(marque) {
 /** Une annonce telle que l'API la renvoie. `prix` est le prix affiché ; Vinted ajoute 0,70 € + 5 %. */
 export function annonceBrute({ id, titre, prix, marque = '', taille = '', etat = 'Très bon état', categorie = '1206', ...reste }) {
   const frais = Math.round((0.7 + prix * 0.05) * 100) / 100;
+  const libelle = [titre, marque && `marque: ${marque}`, etat && `état: ${etat}`, taille && `taille: ${taille}`, `${prix.toFixed(2)} €`, `${(prix + frais).toFixed(2)} €`];
   const photo = {
     id: 1, image_no: 1, is_main: true, width: 600, height: 800, dominant_color: '#70716C', dominant_color_opaque: '#D4D4D3',
     url: `https://images1.vinted.net/t/${id}/f800/1.webp?s=abc`, full_size_url: `https://images1.vinted.net/tc/${id}/1.webp?s=abc`,
@@ -28,7 +29,7 @@ export function annonceBrute({ id, titre, prix, marque = '', taille = '', etat =
     id, title: titre, url: `/items/${id}-annonce`, price: euros(prix), service_fee: euros(frais), total_item_price: euros(prix + frais),
     item_box: {
       item_id: id, first_line: marque || titre, second_line: [taille, etat].filter(Boolean).join(' · '),
-      accessibility_label: titre, exposures: [], ff_exposures: [],
+      accessibility_label: libelle.filter(Boolean).join(', '), exposures: [], ff_exposures: [],
     },
     photo, photos: [photo], user: { id: 1000001, login: 'vendeur', business: false },
     favourite_count: 0, view_count: 0, is_favourite: false, promoted: false, content_source: 'search',

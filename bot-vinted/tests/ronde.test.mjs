@@ -242,6 +242,23 @@ test('si Vinted refuse la page d’une annonce, l’alerte part sans description
   assert.equal(affaires.reduce((n, { url }) => n + faux.demandes(url).length, 0), 1);
 });
 
+test('après un refus, le bot rouvre les pages d’annonces au bout de vingt minutes', async (t) => {
+  const { faux, ronde, alertes } = await preparer(t);
+  faux.rayons.barbour = banales(200);
+  await ronde();
+  const affaires = [12, 13, 14].map((prix) => cassee(faux, prix)), [refusee, sautee, relue] = affaires;
+  faux.pannes[refusee.url] = { statut: 429 };
+  const depart = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now: depart });
+  for (const [affaire, minutes] of [[refusee, 0], [sautee, 19], [relue, 21]]) {
+    t.mock.timers.setTime(depart + minutes * MINUTE);
+    faux.rayons.barbour.unshift(affaire);
+    await ronde();
+  }
+  assert.deepEqual(affaires.map(({ url }) => faux.demandes(url).length), [1, 0, 1]);
+  assert.deepEqual(alertes.map((a) => a.verifiee), [false, false, true]);
+});
+
 test('si la page d’une annonce est en panne, l’alerte part quand même', async (t) => {
   const { faux, ronde, alertes } = await preparer(t);
   const affaire = cassee(faux, 12);

@@ -81,10 +81,12 @@ function lireAnnonce(brute, site) {
   // Première ligne : la marque, ou le titre s'il n'y en a pas. Seconde : « taille · état », ou l'état seul.
   const marque = brute.item_box?.first_line ?? '';
   const details = (brute.item_box?.second_line ?? '').split(' · ');
+  // Quand le titre est juste la marque, le libellé complet tranche : « Barbour, marque: Barbour, état: … ».
+  const sansMarque = marque.trim() === titre && !brute.item_box?.accessibility_label?.includes(`: ${titre},`);
   return {
     id: brute.id,
     titre,
-    marque: marque.trim() === titre ? '' : marque,
+    marque: sansMarque ? '' : marque,
     taille: details.length > 1 ? details[0] : '',
     etat: details.at(-1),
     prix, // protection acheteurs comprise, hors livraison

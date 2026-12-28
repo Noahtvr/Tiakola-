@@ -34,7 +34,7 @@ function rediger({ recherche, annonce, avis, verifiee, description }) {
     prix: `${euros(prix, devise, 2)} au lieu de ${euros(avis.habituel, devise, 0)} environ (protection comprise, hors livraison)`,
     lignes: [
       couper([marque, taille, etat].filter(Boolean).join(' · '), 150),
-      avis.rabais >= SUSPECT && 'Prix anormalement bas : contrefaçon ou annonce piège possible. Regarde bien les photos et les avis du vendeur.',
+      avis.rabais >= SUSPECT && 'Prix anormalement bas : contrefaçon, simple accessoire ou annonce piège possible. Regarde bien les photos et les avis du vendeur.',
       description && `« ${couper(description, 300)} »`,
     ].filter(Boolean),
     origine: couper(verifiee

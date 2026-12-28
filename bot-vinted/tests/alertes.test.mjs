@@ -100,7 +100,7 @@ test('un prix anormalement bas vient avec une mise en garde', async (t) => {
   await terminal.envoyer(affaire({ avis: { rabais: 74 } }));
   assert.doesNotMatch(affiche.join(), /anormalement/);
   await terminal.envoyer(affaire({ avis: { rabais: 75 } }));
-  assert.match(affiche.join(), /anormalement bas.*contrefaçon/i);
+  assert.match(affiche.join(), /anormalement bas.*contrefaçon.*accessoire/i);
 });
 
 test('Discord reçoit la photo, le lien et le texte', async (t) => {

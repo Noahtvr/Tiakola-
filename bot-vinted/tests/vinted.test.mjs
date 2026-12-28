@@ -28,6 +28,12 @@ test('sans marque ni taille, le titre n’est pas pris pour une marque, ni l’�
   assert.deepEqual({ marque, taille, etat }, { marque: '', taille: '', etat: 'Bon état' });
 });
 
+test('une annonce dont le titre est juste la marque garde sa marque', async (t) => {
+  const { faux, vinted } = await ouvrir(t);
+  faux.rayons.nike = [annonceBrute({ id: 1, titre: 'Barbour ', prix: 50, marque: 'Barbour', taille: 'S' }), annonceBrute({ id: 2, titre: 'Barbour ', prix: 50, taille: 'S' })];
+  assert.deepEqual((await vinted.chercher(RECHERCHE)).map(({ marque }) => marque), ['Barbour', '']);
+});
+
 test('une annonce affichée deux fois compte une fois, et une annonce sans prix ne gêne pas les autres', async (t) => {
   const { faux, vinted } = await ouvrir(t);
   const seule = annonceBrute({ id: 1, titre: 'pull', prix: 9 });

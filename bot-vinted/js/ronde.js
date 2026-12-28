@@ -17,6 +17,8 @@ const elargir = ({ remise, gain, selection }) => ({ remise: 0.75 * remise, gain:
 /** Quand Vinted refuse de répondre, le bot s'arrête, deux fois plus longtemps à chaque nouveau refus. */
 const REPOS_MIN = 10 * MINUTE;
 const REPOS_MAX = 120 * MINUTE;
+/** Les pages d'annonces se ferment avant les recherches. Elles rouvrent en vingt minutes. */
+const REPOS_FICHES = 20 * MINUTE;
 /** Vinted garde ses résultats deux minutes environ : revenir plus tôt ne montre rien de neuf. */
 const PAUSE_MIN = 2;
 /** Passages ratés d'affilée avant de prévenir : un silence ne doit pas passer pour une absence d'affaires. */
@@ -72,7 +74,7 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     try {
       if (Date.now() >= fichesDes) return await vinted.lireFiche(annonce);
     } catch (erreur) {
-      if (erreur instanceof Refus) fichesDes = Date.now() + Math.max(erreur.repos, 60 * MINUTE);
+      if (erreur instanceof Refus) fichesDes = Date.now() + Math.max(erreur.repos, REPOS_FICHES);
     }
     return { description: '', disponible: true };
   }
