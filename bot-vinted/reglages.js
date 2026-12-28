@@ -2,14 +2,14 @@
  * Les réglages du bot. Change ce que tu veux, enregistre, puis relance le bot (Ctrl+C, puis node bot.js).
  */
 export default {
-  // Ce que le bot surveille. Fais ta recherche sur vinted.fr avec tes filtres (taille, marque, état, prix maximum…),
-  // puis copie ici l'adresse de la page. Plus une recherche est précise, mieux le bot connaît ses prix.
+  // Ce que le bot surveille : voici cinq exemples, à remplacer par les tiens. Fais ta recherche sur vinted.fr avec tes
+  // filtres (catégorie, marque, taille, état, prix maximum…), puis copie ici l'adresse de la page.
   recherches: [
-    { nom: "Jean Levi's 501", lien: "https://www.vinted.fr/catalog?search_text=levis%20501" },
-    { nom: "Veste Barbour", lien: "https://www.vinted.fr/catalog?search_text=veste%20barbour" },
-    { nom: "Polaire Patagonia", lien: "https://www.vinted.fr/catalog?search_text=polaire%20patagonia" },
-    { nom: "Dr. Martens 1460", lien: "https://www.vinted.fr/catalog?search_text=dr%20martens%201460" },
-    { nom: "Cocotte Le Creuset", lien: "https://www.vinted.fr/catalog?search_text=cocotte%20le%20creuset" },
+    { nom: "Jean Levi's 501", lien: "https://www.vinted.fr/catalog?search_text=501&catalog[]=183&catalog[]=257&brand_ids[]=10" },
+    { nom: "Veste Barbour", lien: "https://www.vinted.fr/catalog?catalog[]=1037&catalog[]=1206&brand_ids[]=46805" },
+    { nom: "Polaire Patagonia", lien: "https://www.vinted.fr/catalog?catalog[]=1086&catalog[]=1858&brand_ids[]=90804" },
+    { nom: "Dr. Martens 1460", lien: "https://www.vinted.fr/catalog?search_text=1460&brand_ids[]=309" },
+    { nom: "Cocotte Le Creuset", lien: "https://www.vinted.fr/catalog?catalog[]=3507&brand_ids[]=448540" },
   ],
 
   // Une annonce est signalée quand elle remplit ces trois conditions à la fois.

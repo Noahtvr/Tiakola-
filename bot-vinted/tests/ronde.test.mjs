@@ -10,6 +10,8 @@ import { creerRonde, lireReglages } from '../js/ronde.js';
 
 const MINUTE = 60_000;
 const API = '/svc-catalogue/items';
+/** Une demande d'annonces comparables se reconnaît à son filtre de catégorie. */
+const estComparaison = (params) => 'attribute_ids[catalog]' in params;
 
 let suivant = 1;
 /** Des annonces ordinaires, entre 40 et 60 €. */
@@ -22,7 +24,7 @@ function cassee(faux, prix, { fiche, ...details } = {}) {
 }
 
 /** Un bot complet sur un faux Vinted. `alertes` et `messages` : ce que reçoit une messagerie ; `affiche` : le terminal. */
-async function preparer(t, { reglages, noms = ['barbour'], canaux = [] } = {}) {
+async function preparer(t, { reglages, noms = ['barbour'], filtres = '', canaux = [] } = {}) {
   const faux = await ouvrirFauxVinted(t);
   const dossier = mkdtempSync(join(tmpdir(), 'bot-vinted-'));
   t.after(() => rmSync(dossier, { recursive: true }));
@@ -30,25 +32,109 @@ async function preparer(t, { reglages, noms = ['barbour'], canaux = [] } = {}) {
   const alertes = [], messages = [], affiche = [];
   const espion = { nom: 'Espion', dire: async (texte) => { messages.push(texte); }, envoyer: async (affaire) => { alertes.push(affaire); } };
   const demarrer = () => creerRonde({
-    reglages: lireReglages({ recherches: noms.map((nom) => ({ nom, lien: `https://www.vinted.fr/catalog?search_text=${nom}` })), ...reglages }),
+    reglages: lireReglages({ recherches: noms.map((nom) => ({ nom, lien: `https://www.vinted.fr/catalog?search_text=${nom}${filtres}` })), ...reglages }),
     vinted: creerVinted({ adresse: () => faux.adresse, souffle: 0 }),
     memoire: ouvrirMemoire(fichier),
     canaux: [...canaux, espion],
     afficher: (texte) => affiche.push(texte),
   });
-  return { faux, alertes, messages, affiche, demarrer, ronde: demarrer(), pages: () => faux.demandes(API).map((d) => Number(d.params.page)) };
+  const pages = () => faux.demandes(API).filter((d) => !estComparaison(d.params)).map((d) => Number(d.params.page));
+  return { faux, alertes, messages, affiche, demarrer, ronde: demarrer(), pages };
 }
 const ids = (alertes) => alertes.map((a) => a.annonce.id);
 
-test('au premier passage, le bot apprend sur cinq pages et ne signale que les trois meilleures affaires', async (t) => {
+test('au premier passage, le bot apprend sur cinq pages et ne signale que les quatre meilleures affaires', async (t) => {
   const { faux, ronde, alertes, pages } = await preparer(t);
   const affaires = [20, 12, 18, 14, 16].map((prix) => cassee(faux, prix));
   faux.rayons.barbour = [...banales(300), ...affaires, ...banales(300)];
   assert.equal(await ronde(), 3 * MINUTE);
   assert.deepEqual(pages(), [1, 2, 3, 4, 5]);
-  assert.deepEqual(ids(alertes), [affaires[1].id, affaires[3].id, affaires[4].id]);
+  assert.deepEqual(ids(alertes), [affaires[1].id, affaires[3].id, affaires[4].id, affaires[2].id]);
   assert.equal(alertes[0].recherche, 'barbour');
   assert.ok(alertes[0].avis.rabais > 70, `rabais : ${alertes[0].avis.rabais}`);
+});
+
+/** Des gilets, entre 10 et 16 €. Le vendeur peut les appeler « veste » : seule la catégorie les distingue. */
+const GILET = { categorie: '1207' };
+const gilets = (nombre, titre = 'Veste Barbour') => Array.from({ length: nombre }, (_, i) => annonceBrute({ id: suivant++, titre, prix: 10 + i % 7, ...GILET }));
+
+test('une annonce moins chère que la recherche, mais au prix de sa catégorie, n’est pas signalée', async (t) => {
+  const { faux, ronde, alertes } = await preparer(t);
+  faux.rayons.barbour = [...banales(400), ...gilets(16)];
+  await ronde();
+  assert.deepEqual(alertes, []);
+  const gilet = cassee(faux, 13, GILET), veste = cassee(faux, 12.5);
+  faux.rayons.barbour.unshift(gilet, veste);
+  await ronde();
+  assert.deepEqual(alertes.map(({ annonce, verifiee }) => [annonce.id, verifiee]), [[veste.id, true]]);
+  const { habituel, annonces, plusCheres } = alertes[0].avis;
+  assert.ok(habituel > 45 && habituel < 60, `les vestes valent 53 € environ, protection comprise, pas ${habituel}`);
+  assert.equal(annonces, 95); // la première page des vestes, sans l'annonce elle-même
+  assert.equal(plusCheres, 95);
+});
+
+test('le bot compare d’abord avec les mots de la recherche : un 501 vaut plus qu’un autre jean de la marque', async (t) => {
+  const { faux, ronde, alertes } = await preparer(t);
+  faux.rayons.ailleurs = banales(100).map((a) => annonceBrute({ id: a.id, titre: 'Veste', prix: 10 + a.id % 7 }));
+  faux.rayons.barbour = banales(100);
+  await ronde();
+  const affaire = cassee(faux, 15);
+  faux.rayons.barbour.unshift(affaire);
+  await ronde();
+  assert.deepEqual(ids(alertes), [affaire.id]);
+});
+
+test('quand les mots de la recherche laissent trop peu d’annonces comparables, le bot compare sans eux', async (t) => {
+  const { faux, ronde, alertes } = await preparer(t);
+  faux.rayons.barbour = banales(100);
+  faux.rayons.ailleurs = gilets(40, 'Gilet').map((a) => annonceBrute({ id: a.id, titre: a.title, prix: 20 + a.id % 5, ...GILET }));
+  await ronde();
+  const normale = cassee(faux, 19, GILET), affaire = cassee(faux, 8, GILET);
+  faux.rayons.barbour.unshift(normale, affaire);
+  await ronde();
+  assert.deepEqual(alertes.map(({ annonce, verifiee, avis }) => [annonce.id, verifiee, avis.annonces]), [[affaire.id, true, 41]]);
+});
+
+test('le premier tri est large : une affaire que la recherche seule sous-estime est vérifiée, puis signalée', async (t) => {
+  const { faux, ronde, alertes } = await preparer(t);
+  const MANTEAU = { categorie: '1208' };
+  const manteaux = Array.from({ length: 16 }, (_, i) => annonceBrute({ id: suivant++, titre: 'Veste Barbour', prix: 95 + i, ...MANTEAU }));
+  faux.rayons.barbour = [...banales(400), ...manteaux];
+  await ronde();
+  assert.deepEqual(alertes, []);
+  // Un tiers sous le prix de la recherche : trop peu pour être signalées d'office.
+  const manteau = cassee(faux, 32, MANTEAU), veste = cassee(faux, 32), inconnue = cassee(faux, 32, { categorie: '9999' });
+  faux.rayons.barbour.unshift(manteau, veste, inconnue);
+  await ronde();
+  assert.deepEqual(ids(alertes), [manteau.id]);
+  assert.ok(alertes[0].avis.rabais > 60, `rabais : ${alertes[0].avis.rabais}`);
+  assert.equal(faux.demandes(veste.url).length + faux.demandes(inconnue.url).length, 2);
+});
+
+test('sans comparaison possible, l’affaire est signalée quand même, et l’alerte le sait', async (t) => {
+  const { faux, ronde, alertes, affiche } = await preparer(t);
+  faux.rayons.barbour = banales(100);
+  await ronde();
+  const unique = cassee(faux, 12, { categorie: '9999' });
+  faux.rayons.barbour.unshift(unique);
+  await ronde();
+  const autre = cassee(faux, 12);
+  faux.rayons.barbour.unshift(autre);
+  faux.pannes[API] = (url) => (url.searchParams.has('attribute_ids[catalog]') ? { statut: 503 } : null);
+  assert.equal(await ronde(), 3 * MINUTE);
+  assert.deepEqual(alertes.map(({ annonce, verifiee, avis }) => [annonce.id, verifiee, avis.annonces > 95]), [[unique.id, false, true], [autre.id, false, true]]);
+  assert.doesNotMatch(affiche.join('\n'), /503/);
+});
+
+test('un prix maximum dans le lien trie les alertes, sans fausser les prix appris', async (t) => {
+  const { faux, ronde, alertes } = await preparer(t, { filtres: '&price_from=12&price_to=30', reglages: { selection: 20 } });
+  faux.rayons.barbour = banales(200).map((a) => annonceBrute({ id: a.id, titre: 'Veste Barbour', prix: 100 + a.id % 20 }));
+  await ronde();
+  const affaires = [9, 10, 11, 12, 30, 31].map((prix) => cassee(faux, prix));
+  faux.rayons.barbour.unshift(...affaires);
+  await ronde();
+  assert.deepEqual(ids(alertes), [affaires[3].id, affaires[4].id]);
+  assert.ok(alertes[0].avis.habituel > 100, `habituel : ${alertes[0].avis.habituel}`);
 });
 
 test('les affaires qui font économiser le plus d’euros passent en premier', async (t) => {
@@ -82,7 +168,7 @@ test('ensuite une page suffit, et chaque nouvelle affaire est signalée une seul
   assert.deepEqual(pages(), [1, 1]);
 });
 
-test('après une longue absence, le bot remonte jusqu’aux annonces déjà vues et signale toutes les affaires', async (t) => {
+test('après une longue absence, le bot remonte jusqu’aux annonces déjà vues et signale les quatre meilleures affaires', async (t) => {
   const { faux, ronde, alertes, pages } = await preparer(t);
   faux.rayons.barbour = banales(200);
   await ronde();
@@ -91,7 +177,7 @@ test('après une longue absence, le bot remonte jusqu’aux annonces déjà vues
   faux.rayons.barbour.unshift(...banales(100), ...affaires, ...banales(40));
   await ronde();
   assert.deepEqual(pages(), [1, 2]);
-  assert.deepEqual(ids(alertes), ids(affaires.map((annonce) => ({ annonce }))));
+  assert.deepEqual(ids(alertes), affaires.slice(0, 4).map(({ id }) => id));
 });
 
 test('une petite recherche est lue en entier, sans doublon', async (t) => {

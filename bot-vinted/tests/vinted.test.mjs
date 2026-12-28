@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creerVinted, lireLien, Refus } from '../js/vinted.js';
-import { annonceBrute, ouvrirFauxVinted } from './faux-vinted.mjs';
+import { comparables, creerVinted, lireLien, Refus } from '../js/vinted.js';
+import { annonceBrute, numeroMarque, ouvrirFauxVinted } from './faux-vinted.mjs';
 
 const RECHERCHE = lireLien('https://www.vinted.fr/catalog?search_text=nike');
 const API = '/svc-catalogue/items';
@@ -16,7 +16,7 @@ test('une annonce arrive avec ce qu’il faut pour la juger : le prix payé, l�
   faux.rayons.nike = [annonceBrute({ id: 10590400585, titre: ' nike black airforces ', prix: 39.99, marque: 'Nike', taille: '38' })];
   assert.deepEqual(await vinted.chercher(RECHERCHE), [{
     id: 10590400585, titre: 'nike black airforces', marque: 'Nike', taille: '38', etat: 'Très bon état',
-    prix: 42.69, devise: 'EUR', photo: 'https://images1.vinted.net/t/10590400585/f800/1.webp?s=abc',
+    prix: 42.69, prixAffiche: 39.99, devise: 'EUR', photo: 'https://images1.vinted.net/t/10590400585/f800/1.webp?s=abc',
     lien: 'https://www.vinted.fr/items/10590400585-annonce',
   }]);
 });
@@ -130,10 +130,21 @@ test('le bot souffle entre deux requêtes', async (t) => {
 
 const ANNONCE = { lien: 'https://www.vinted.fr/items/7-annonce' };
 
-test('la fiche d’une annonce donne sa description', async (t) => {
+test('la fiche d’une annonce donne sa description, et les numéros de sa catégorie et de sa marque', async (t) => {
   const { faux, vinted } = await ouvrir(t);
+  faux.rayons.nike = [annonceBrute({ id: 7, titre: 'pull', prix: 9, marque: 'Nike', categorie: '1812' })];
   faux.fiches[7] = { description: 'Petit trou à la manche.\nPorté deux fois.' };
-  assert.deepEqual(await vinted.lireFiche(ANNONCE), { description: 'Petit trou à la manche.\nPorté deux fois.', disponible: true });
+  assert.deepEqual(await vinted.lireFiche(ANNONCE), {
+    description: 'Petit trou à la manche.\nPorté deux fois.', disponible: true, categorie: '1812', marque: numeroMarque('Nike'),
+  });
+});
+
+test('une annonce sans marque a une fiche sans numéro de marque', async (t) => {
+  const { faux, vinted } = await ouvrir(t);
+  faux.rayons.nike = [annonceBrute({ id: 7, titre: 'pull', prix: 9, categorie: '1812' })];
+  faux.fiches[7] = { description: 'Pull' };
+  const { categorie, marque } = await vinted.lireFiche(ANNONCE);
+  assert.deepEqual([categorie, marque], ['1812', '']);
 });
 
 for (const [cas, fiche] of [
@@ -152,6 +163,24 @@ test('une fiche illisible ne fait pas perdre l’annonce', async (t) => {
   const { faux, vinted } = await ouvrir(t);
   for (const panne of [{ statut: 200, corps: '<html>autre chose</html>' }, { statut: 500 }]) {
     faux.pannes['/items/7-annonce'] = panne;
-    assert.deepEqual(await vinted.lireFiche(ANNONCE), { description: '', disponible: true });
+    assert.deepEqual(await vinted.lireFiche(ANNONCE), { description: '', disponible: true, categorie: '', marque: '' });
   }
+});
+
+test('les annonces comparables sont celles de même catégorie, même marque et même état, avec les mots de la recherche', async (t) => {
+  const { faux, vinted } = await ouvrir(t);
+  const pull = { titre: 'pull', prix: 9, marque: 'Nike', categorie: '1812', etat: 'Bon état' };
+  faux.rayons.nike = [{}, { categorie: '79' }, { marque: 'Adidas' }, { etat: 'Satisfaisant' }, { taille: 'XXL' }].map((difference, i) => annonceBrute({ id: i + 1, ...pull, ...difference }));
+  faux.rayons.adidas = [annonceBrute({ id: 6, ...pull })];
+  const cible = lireLien('https://www.vinted.fr/catalog?search_text=nike&size_ids[]=208&price_to=10&status_ids[]=2');
+  const fiche = { categorie: '1812', marque: numeroMarque('Nike') };
+  const trouver = async (options) => (await vinted.chercher(comparables(cible, { etat: 'Bon état' }, fiche, options))).map((a) => a.id);
+  assert.deepEqual(await trouver(), [1, 5]);
+  assert.deepEqual(await trouver({ texte: false }), [1, 5, 6]);
+});
+
+test('sans numéro de marque, ou dans une autre langue, les comparables se cherchent avec ce qu’on sait', () => {
+  const { site, demande } = comparables(lireLien('https://www.vinted.de/catalog?brand_ids[]=53'), { etat: 'Sehr gut' }, { categorie: '1812', marque: '' });
+  assert.equal(site, 'vinted.de');
+  assert.deepEqual(Object.fromEntries(demande), { order: 'newest_first', per_page: '96', 'attribute_ids[catalog]': '1812' });
 });

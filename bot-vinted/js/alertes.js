@@ -13,7 +13,7 @@ const DELAI_MAX = 20_000;
 /** Au-delà, on n'attend pas la messagerie : la surveillance passe avant. */
 const ATTENTE_MAX = 60;
 /** À partir de ce rabais, en %, l'alerte invite à se méfier. */
-const SUSPECT = 80;
+const SUSPECT = 75;
 
 const euros = (montant, devise, decimales) => new Intl.NumberFormat('fr-FR', {
   style: 'currency', currency: devise, maximumFractionDigits: decimales,
@@ -26,9 +26,9 @@ function couper(texte, longueur) {
 }
 
 /** Le contenu d'une alerte, en texte brut : chaque canal l'habille. */
-function rediger({ recherche, annonce, avis, description }) {
+function rediger({ recherche, annonce, avis, verifiee, description }) {
   const { titre, prix, devise, marque, taille, etat } = annonce;
-  const raisons = avis.raisons.map(({ trait, effet }) => `${trait} ${effet > 0 ? '+' : '−'}${Math.abs(effet)} %`).join(', ');
+  const semblables = marque ? 'même catégorie, marque et état' : 'même catégorie et même état';
   return {
     titre: `−${avis.rabais} % · ${couper(titre, 100)}`,
     prix: `${euros(prix, devise, 2)} au lieu de ${euros(avis.habituel, devise, 0)} environ (protection comprise, hors livraison)`,
@@ -37,7 +37,9 @@ function rediger({ recherche, annonce, avis, description }) {
       avis.rabais >= SUSPECT && 'Prix anormalement bas : contrefaçon ou annonce piège possible. Regarde bien les photos et les avis du vendeur.',
       description && `« ${couper(description, 300)} »`,
     ].filter(Boolean),
-    origine: couper(`Recherche « ${recherche} », prix habituel estimé sur ${avis.annonces} annonces${raisons && ` (${raisons})`}`, 200),
+    origine: couper(verifiee
+      ? `Moins chère que ${avis.plusCheres} des ${avis.annonces} annonces de ${semblables}. Recherche « ${recherche} ».`
+      : `Prix estimé d’après les ${avis.annonces} annonces de la recherche « ${recherche} », sans autre vérification.`, 200),
   };
 }
 

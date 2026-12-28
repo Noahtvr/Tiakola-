@@ -8,7 +8,7 @@ nettement en dessous. Les alertes s'affichent dans le terminal et, si tu veux, a
     52,20 € au lieu de 124 € environ (protection comprise, hors livraison)
     Barbour · M · Très bon état
     « Portée deux hivers, aucun défaut. Le zip fonctionne parfaitement. »
-    Recherche « Veste Barbour », prix habituel estimé sur 812 annonces (bedale +35 %)
+    Moins chère que 92 des 95 annonces de même catégorie, marque et état. Recherche « Veste Barbour ».
     https://www.vinted.fr/items/…
 ```
 
@@ -19,23 +19,25 @@ nettement en dessous. Les alertes s'affichent dans le terminal et, si tu veux, a
    ouvre Terminal, tape `cd ` avec l'espace, glisse le dossier dans la fenêtre, puis Entrée.
 3. Tape `node bot.js`, puis Entrée. Il n'y a rien d'autre à installer.
 
-Le premier passage dure une à deux minutes : le bot lit jusqu'à 480 annonces par recherche pour apprendre les prix, et
-signale les trois meilleures affaires du moment. Ensuite il repasse toutes les 3 minutes et signale chaque nouvelle affaire.
+Le premier passage dure quelques minutes : le bot lit jusqu'à 480 annonces par recherche pour apprendre les prix, et
+signale les meilleures affaires du moment. Ensuite il repasse toutes les 3 minutes et signale les nouvelles affaires.
 Il tourne tant que la fenêtre reste ouverte et l'ordinateur allumé. `Ctrl+C` l'arrête. Il reprend où il en était quand tu
 le relances.
 
 ## Choisir ce qu'il surveille
 
 Tout est dans [`reglages.js`](reglages.js), à ouvrir avec un éditeur de texte. Les cinq recherches livrées sont des
-exemples : fais les tiennes sur vinted.fr avec tes filtres (taille, marque, état, prix maximum), puis colle l'adresse de la
-page.
+exemples : fais les tiennes sur vinted.fr avec tes filtres (catégorie, marque, taille, état, prix maximum), puis colle
+l'adresse de la page.
 
 ```js
 { nom: "Jean 501 en 32", lien: "https://www.vinted.fr/catalog?search_text=levis%20501&size_ids[]=…" },
 ```
 
 Une recherche précise donne de meilleures alertes. « Nike » mélange des chaussettes et des baskets de collection ;
-« Nike Pegasus 41 » se juge bien. Trop d'alertes ? Augmente `remise` ou `gain`. Pas assez ? Baisse-les.
+« Nike Pegasus 41 » se juge bien. Avec un prix maximum, le bot lit quand même toutes les annonces pour connaître les vrais
+prix, et ne signale que celles qui entrent dans ton budget. Trop d'alertes ? Augmente `remise` ou `gain`. Pas assez ?
+Baisse-les.
 
 ## Recevoir les alertes sur son téléphone
 
@@ -52,11 +54,13 @@ Ces clés permettent d'écrire à ta place. `alertes.env` reste sur ta machine :
 
 ## Comment il juge
 
-Il ne compare pas une annonce à la moyenne de la recherche, sinon toutes les casquettes « Ralph Lauren » auraient l'air
-d'affaires à côté des vestes. Il apprend de combien chaque mot du titre, la taille, l'état et la marque font monter ou
-baisser le prix, et en déduit ce que vaudrait normalement cette annonce-là. Il la signale si elle est à la fois 40 % et 10 €
-en dessous, et parmi les 5 % les plus en dessous. Avant de te prévenir, il ouvre l'annonce pour vérifier qu'elle est
-encore en vente et te montrer sa description.
+En deux temps :
+
+1. **Il trie.** Il apprend dans les annonces de ta recherche de combien chaque mot du titre, la taille, l'état et la marque
+   font monter ou baisser le prix. Il repère ainsi les nouvelles annonces qui ont l'air bien trop peu chères.
+2. **Il vérifie.** Il ouvre les plus prometteuses, quatre au plus par recherche et par passage, puis compare chacune à une
+   centaine d'annonces de même catégorie, même marque et même état. Il ne te signale que celles qui restent à la fois 40 %
+   et 10 € en dessous du prix habituel, et parmi les 5 % les plus en dessous.
 
 Ce qu'il ne sait pas faire :
 
@@ -70,8 +74,9 @@ Ce qu'il ne sait pas faire :
 Le bot lit Vinted comme un visiteur, sans ton compte. Il n'achète rien et n'écrit à personne. Il dit qu'il est un bot,
 laisse 2,5 secondes entre deux demandes, et s'arrête 10 minutes à 2 heures quand Vinted refuse de répondre.
 
-Vinted n'autorise pas les outils automatiques sur son site. Le risque réaliste est un blocage temporaire de ta connexion.
-Garde-le pour ton usage personnel, et lance-le depuis chez toi : les serveurs loués et les VPN sont bloqués plus vite.
+Les [conditions générales](https://www.vinted.fr/terms_and_conditions) de Vinted interdisent d'utiliser des robots sur le
+site sans son accord. Le risque réaliste est un blocage temporaire de ta connexion : c'est à toi de voir. Garde-le pour ton
+usage personnel, et lance-le depuis chez toi : les serveurs loués et les VPN sont bloqués plus vite.
 
 ## Si ça coince
 

@@ -12,9 +12,6 @@ test('un lien copié depuis Vinted garde tous ses filtres, sous les noms que l�
     order: 'newest_first',
     per_page: '96',
     search_text: 'nike tech',
-    price_from: '10',
-    price_to: '60',
-    currency: 'EUR',
     'attribute_ids[catalog]': '1206,79',
     'attribute_ids[brand]': '53',
     'attribute_ids[size]': '208,209',
@@ -38,8 +35,13 @@ test('les plus récentes d’abord, même si le lien était trié autrement ou o
   assert.deepEqual(lue, { order: 'newest_first', per_page: '96', search_text: 'lego' });
 });
 
-test('un prix tapé avec une virgule passe quand même : Vinted refuse la virgule', () => {
-  assert.equal(demande('https://www.vinted.fr/catalog?search_text=lego&price_to=12,50').price_to, '12.50');
+test('les prix du lien ne limitent pas ce que le bot lit : il apprendrait que rien ne dépasse le maximum', () => {
+  const prix = (suite) => { const { prixMin, prixMax } = lireLien(`https://www.vinted.fr/catalog?search_text=lego${suite}`); return [prixMin, prixMax]; };
+  assert.deepEqual(demande('https://www.vinted.fr/catalog?search_text=lego&price_from=10&price_to=60&currency=EUR'), demande('https://www.vinted.fr/catalog?search_text=lego'));
+  assert.deepEqual(prix('&price_from=10&price_to=60'), [10, 60]);
+  assert.deepEqual(prix('&price_to=12,50'), [0, 12.5]);
+  assert.deepEqual(prix(''), [0, Infinity]);
+  assert.deepEqual(prix('&price_from=&price_to='), [0, Infinity]);
 });
 
 test('le pays vient du lien', () => {
@@ -54,6 +56,7 @@ for (const [cas, lien] of [
   ['un site qui imite Vinted', 'https://www.vinted.fr.exemple.com/catalog?search_text=levis'],
   ['une annonce au lieu d’une recherche', 'https://www.vinted.fr/items/10590400585-nike-black-airforces'],
   ['une recherche sans aucun filtre', 'https://www.vinted.fr/catalog?order=newest_first'],
+  ['rien qu’un prix : ce serait tout Vinted', 'https://www.vinted.fr/catalog?price_to=10'],
 ]) {
   test(`un lien inutilisable est refusé en le nommant : ${cas}`, () => {
     assert.throws(() => lireLien(lien), (erreur) => erreur.message.includes(lien));

@@ -9,16 +9,22 @@ import { setTimeout as dormir } from 'node:timers/promises';
 const AGENT = 'bot-bonnes-affaires/1.0 (usage personnel)';
 const DELAI_MAX = 20_000;
 
-/** Les filtres qui n'ont qu'une valeur. Les autres (marque, taille…) sont des listes d'identifiants. */
-const SIMPLES = ['search_text', 'price_from', 'price_to', 'currency'];
+/** Ce que toute recherche demande : les annonces les plus récentes, 96 par page. */
+const BASE = { order: 'newest_first', per_page: '96' };
+/** Le numéro de chaque état dans les filtres de Vinted. */
+const ETATS = { 'Neuf avec étiquette': '6', 'Neuf sans étiquette': '1', 'Très bon état': '2', 'Bon état': '3', Satisfaisant: '4' };
 
-/** L'adresse d'une recherche, telle que copiée dans le navigateur → la demande à envoyer à l'API. */
+/**
+ * L'adresse d'une recherche, telle que copiée dans le navigateur → la demande à envoyer à l'API. Les prix du lien n'en
+ * font pas partie : le bot apprendrait que rien ne dépasse le maximum. Ils disent seulement quoi signaler.
+ */
 export function lireLien(lien) {
   const url = URL.canParse(lien) ? new URL(lien) : null;
   const site = /^(?:www\.|m\.)?(vinted\.(?:[a-z]{2}|co\.uk))$/.exec(url?.hostname)?.[1];
   if (!site) throw new Error(`« ${lien} » n'est pas un lien vers un site Vinted européen.`);
 
-  const demande = new URLSearchParams({ order: 'newest_first', per_page: '96' });
+  const demande = new URLSearchParams(BASE);
+  const prix = {};
   const listes = new Map();
   const ajouter = (nom, id) => listes.set(nom, [...(listes.get(nom) ?? []), id]);
 
@@ -27,14 +33,27 @@ export function lireLien(lien) {
   for (const [cle, valeur] of url.searchParams) {
     const liste = /^(catalog|\w+(?=_ids))(?:_ids)?(?:\[\])?$/.exec(cle)?.[1];
     if (liste) ajouter(liste, valeur);
-    else if (SIMPLES.includes(cle)) demande.set(cle, cle.startsWith('price') ? valeur.replace(',', '.') : valeur);
+    else if (cle === 'search_text') demande.set(cle, valeur);
+    else prix[cle] = Number(valeur.replace(',', '.'));
   }
   for (const [nom, ids] of listes) demande.set(`attribute_ids[${nom}]`, ids.join(','));
 
   if (demande.size === 2) {
     throw new Error(`« ${lien} » ne contient aucune recherche. Fais ta recherche sur Vinted, puis copie l'adresse de la page de résultats.`);
   }
-  return { site, demande };
+  return { site, demande, prixMin: prix.price_from || 0, prixMax: prix.price_to || Infinity };
+}
+
+/**
+ * La recherche des annonces comparables à celle-ci : même catégorie, même marque, même état, et les mots de la recherche
+ * d'origine sauf si `texte` est faux. Un état écrit dans une autre langue que le français n'est pas filtré.
+ */
+export function comparables({ site, demande }, { etat }, { categorie, marque }, { texte = true } = {}) {
+  const filtres = {
+    search_text: texte && demande.get('search_text'),
+    'attribute_ids[catalog]': categorie, 'attribute_ids[brand]': marque, 'attribute_ids[status]': ETATS[etat],
+  };
+  return { site, demande: new URLSearchParams(Object.entries({ ...BASE, ...filtres }).filter(([, valeur]) => valeur)) };
 }
 
 /** Vinted ne veut pas répondre. On ne contourne pas, on n'insiste pas : `repos` dit combien de ms il demande d'attendre. */
@@ -70,6 +89,7 @@ function lireAnnonce(brute, site) {
     taille: details.length > 1 ? details[0] : '',
     etat: details.at(-1),
     prix, // protection acheteurs comprise, hors livraison
+    prixAffiche: Number(brute.price?.amount ?? prix), // celui du vendeur, que filtre Vinted
     devise: brute.price?.currency_code ?? 'EUR',
     photo: brute.photo?.url ?? '',
     lien: new URL(brute.url, `https://www.${site}`).href,
@@ -145,14 +165,19 @@ export function creerVinted({ adresse = (hote) => `https://${hote}`, souffle = 2
       return [...new Map(annonces.map((a) => [a.id, a])).values()];
     },
 
-    /** La page publique d'une annonce : sa description, et si elle est encore en vente. */
+    /** La page publique d'une annonce : sa description, si elle est encore en vente, et les numéros de sa catégorie et de sa marque. */
     async lireFiche({ lien }) {
       const { hostname, pathname } = new URL(lien);
       const { statut, texte } = await demander(adresse(hostname) + pathname, { Accept: 'text/html' });
       const fiche = lireJson(/<script type="application\/ld\+json"[^>]*>(.*?)<\/script>/s.exec(texte)?.[1]);
-      // La page porte l'état de l'annonce, en JSON dans une chaîne : \"can_buy\":true. Sans lui, on suppose qu'elle est en vente.
+      // Le reste est dans l'état de la page, du JSON dans une chaîne : \"can_buy\":true. Sans lui, on suppose l'annonce en vente.
       const partie = /can_buy\\?":false/.test(texte) && !/can_buy\\?":true/.test(texte);
-      return { description: fiche?.description ?? '', disponible: !partie && ![404, 410].includes(statut) };
+      return {
+        description: fiche?.description ?? '',
+        disponible: !partie && ![404, 410].includes(statut),
+        categorie: /catalog_id\\?":\\?"?(\d+)/.exec(texte)?.[1] ?? '',
+        marque: /brand_dto\\?":\{\\?"id\\?":\\?"?(\d+)/.exec(texte)?.[1] ?? '',
+      };
     },
   };
 }

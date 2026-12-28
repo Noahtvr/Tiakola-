@@ -1,16 +1,19 @@
 /*
- * La ronde : un passage sur toutes les recherches. Le bot lit les nouvelles annonces, repère les affaires, vérifie
- * qu'elles sont encore en vente, et prévient.
+ * La ronde : un passage sur toutes les recherches. Le bot lit les nouvelles annonces et repère celles qui ont l'air d'une
+ * affaire. Il vérifie les plus prometteuses une par une : encore en vente ? moins chère aussi que les annonces de même
+ * catégorie, même marque et même état ? Puis il prévient.
  */
 
-import { apprendre, jugerEntreElles, MINIMUM, mots } from './cote.js';
-import { lireLien, Refus } from './vinted.js';
+import { apprendre, bonneAffaire, jugerEntreElles, MINIMUM, mots } from './cote.js';
+import { comparables, lireLien, Refus } from './vinted.js';
 
 const MINUTE = 60_000;
 /** Pages de 96 annonces lues au plus par recherche et par passage. */
 const PAGES_MAX = 5;
-/** Le premier passage découvre des centaines d'annonces d'un coup : il ne signale que les meilleures. */
-const PREMIERES = 3;
+/** Annonces vérifiées au plus par recherche et par passage. Vinted refuse vite celui qui ouvre trop de pages d'annonces. */
+const VERIFIEES = 4;
+/** Le choix de celles à vérifier est plus large que les réglages : à ce stade, le prix habituel est mal connu. */
+const elargir = ({ remise, gain, selection }) => ({ remise: 0.75 * remise, gain: 0.75 * gain, selection: 3 * selection });
 /** Quand Vinted refuse de répondre, le bot s'arrête, deux fois plus longtemps à chaque nouveau refus. */
 const REPOS_MIN = 10 * MINUTE;
 const REPOS_MAX = 120 * MINUTE;
@@ -20,7 +23,6 @@ const PAUSE_MIN = 2;
 const PATIENCE = 3;
 
 const heure = (instant) => new Date(instant).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-const economie = ({ annonce, avis }) => avis.habituel - annonce.prix;
 const compter = (nombre, nom) => `${nombre || 'aucune'} ${nom}${nombre > 1 ? 's' : ''}`;
 
 /** Vérifie les réglages et complète ceux qui manquent. Une faute de frappe ne doit pas donner un bot qui ne signale jamais rien. */
@@ -65,7 +67,7 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     return [...annonces.values()];
   }
 
-  /** La description, et si l'annonce est encore en vente. Si Vinted ne veut pas la montrer, on signale l'affaire sans. */
+  /** La page de l'annonce. Si Vinted ne veut pas la montrer, on fait sans. */
   async function lireFiche(annonce) {
     try {
       if (Date.now() >= fichesDes) return await vinted.lireFiche(annonce);
@@ -75,9 +77,22 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     return { description: '', disponible: true };
   }
 
-  const signalable = ({ id, titre }) => {
+  /** L'avis sur une annonce face à celles de même catégorie, même marque et même état. Rien si on n'en trouve pas assez. */
+  async function comparer(cible, annonce, fiche) {
+    if (!fiche.categorie) return null;
+    try {
+      for (const texte of [true, false]) {
+        const trouvees = await vinted.chercher(comparables(cible, annonce, fiche, { texte }));
+        const avis = apprendre(trouvees.filter(({ id }) => id !== annonce.id))(annonce);
+        if (avis) return avis;
+      }
+    } catch { /* Vinted n'a pas répondu : on fait sans. */ }
+    return null;
+  }
+
+  const signalable = ({ prixMin, prixMax }, { id, titre, prixAffiche }) => {
     const texte = ` ${mots(titre).join(' ')} `;
-    return !memoire.dejaSignalee(id) && !exclus.some((expression) => texte.includes(expression));
+    return prixAffiche >= prixMin && prixAffiche <= prixMax && !memoire.dejaSignalee(id) && !exclus.some((expression) => texte.includes(expression));
   };
 
   async function surveiller(cible) {
@@ -90,20 +105,26 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
         + (annonces.length < MINIMUM ? ` C'est trop peu, il en faut ${MINIMUM} : élargis cette recherche.` : ''));
     }
 
-    const juger = apprendre(connues);
-    const avis = premier ? jugerEntreElles(aJuger, reglages) : aJuger.map((annonce) => juger(annonce, reglages));
-    const affaires = aJuger
-      .map((annonce, rang) => ({ recherche: cible.nom, annonce, avis: avis[rang] }))
-      .filter(({ annonce, avis }) => avis?.bonne && signalable(annonce))
-      .sort((a, b) => economie(b) - economie(a));
+    if (!aJuger.length) return { nouvelles: 0, signalees: 0 };
+
+    const avis = premier ? jugerEntreElles(aJuger) : aJuger.map(apprendre(connues));
+    const prometteuses = aJuger
+      .map((annonce, rang) => ({ annonce, avis: avis[rang] }))
+      .filter(({ annonce, avis }) => avis && bonneAffaire(avis, elargir(reglages)) && signalable(cible, annonce))
+      .sort((a, b) => b.avis.gain - a.avis.gain)
+      .slice(0, VERIFIEES);
 
     let signalees = 0;
-    for (const affaire of affaires) {
-      if (premier && signalees === PREMIERES) break;
-      const { description, disponible } = await lireFiche(affaire.annonce);
-      if (!disponible) continue;
-      memoire.signaler(affaire.annonce.id);
-      await prevenir((canal) => canal.envoyer({ ...affaire, description }));
+    for (const { annonce, avis } of prometteuses) {
+      const fiche = await lireFiche(annonce);
+      if (!fiche.disponible) continue;
+      const comparaison = await comparer(cible, annonce, fiche);
+      const definitif = comparaison ?? avis;
+      if (!bonneAffaire(definitif, reglages)) continue;
+      memoire.signaler(annonce.id);
+      await prevenir((canal) => canal.envoyer({
+        recherche: cible.nom, annonce, avis: definitif, verifiee: Boolean(comparaison), description: fiche.description,
+      }));
       signalees++;
     }
     return { nouvelles: aJuger.length, signalees };

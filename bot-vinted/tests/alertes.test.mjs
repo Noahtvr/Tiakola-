@@ -9,7 +9,8 @@ const AFFAIRE = {
     id: 42, titre: 'Veste Barbour Bedale', marque: 'Barbour', taille: 'M', etat: 'Satisfaisant', prix: 45.2, devise: 'EUR',
     photo: 'https://images1.vinted.net/t/42/f800/1.webp', lien: 'https://www.vinted.fr/items/42-veste-barbour',
   },
-  avis: { habituel: 100.4, rabais: 55, annonces: 812, raisons: [{ trait: 'veste', effet: 120 }, { trait: 'Satisfaisant', effet: -40 }], bonne: true },
+  avis: { habituel: 100.4, rabais: 55, annonces: 95, plusCheres: 83, bonne: true },
+  verifiee: true,
   description: 'Portée deux fois.\n\n  Taille normalement.',
 };
 const affaire = ({ annonce, avis, ...reste }) => ({
@@ -61,7 +62,7 @@ test('le terminal affiche de quoi décider d’un coup d’œil', async (t) => {
     '45,20 € au lieu de 100 € environ (protection comprise, hors livraison)',
     'Barbour · M · Satisfaisant',
     '« Portée deux fois. Taille normalement. »',
-    'Recherche « Barbour », prix habituel estimé sur 812 annonces (veste +120 %, Satisfaisant −40 %)',
+    'Moins chère que 83 des 95 annonces de même catégorie, marque et état. Recherche « Barbour ».',
     'https://www.vinted.fr/items/42-veste-barbour',
     '', // une ligne vide sépare l'alerte de la suite
   ]);
@@ -78,19 +79,27 @@ test('le titre d’un vendeur ne peut pas commander le terminal', async (t) => {
 test('sans marque, sans taille ni description, l’alerte n’a pas de trou', async (t) => {
   const { terminal, affiche } = await ouvrir(t, {});
   affiche.length = 0;
-  await terminal.envoyer(affaire({ annonce: { marque: '', taille: '' }, avis: { raisons: [] }, description: '' }));
+  await terminal.envoyer(affaire({ annonce: { marque: '', taille: '' }, description: '' }));
   const lignes = affiche.join('\n').trim().split('\n').map((l) => l.trim());
   assert.equal(lignes[2], 'Satisfaisant');
-  assert.equal(lignes[3], 'Recherche « Barbour », prix habituel estimé sur 812 annonces');
+  assert.equal(lignes[3], 'Moins chère que 83 des 95 annonces de même catégorie et même état. Recherche « Barbour ».');
   assert.equal(lignes.length, 5);
+});
+
+test('une affaire que le bot n’a pas pu vérifier le dit', async (t) => {
+  const { terminal, affiche } = await ouvrir(t, {});
+  affiche.length = 0;
+  await terminal.envoyer(affaire({ verifiee: false, avis: { annonces: 812 } }));
+  assert.match(affiche.join('\n'), /Prix estimé d’après les 812 annonces de la recherche « Barbour », sans autre vérification\./);
+  assert.doesNotMatch(affiche.join('\n'), /Moins chère que/);
 });
 
 test('un prix anormalement bas vient avec une mise en garde', async (t) => {
   const { terminal, affiche } = await ouvrir(t, {});
   affiche.length = 0;
-  await terminal.envoyer(affaire({ avis: { rabais: 79 } }));
+  await terminal.envoyer(affaire({ avis: { rabais: 74 } }));
   assert.doesNotMatch(affiche.join(), /anormalement/);
-  await terminal.envoyer(affaire({ avis: { rabais: 80 } }));
+  await terminal.envoyer(affaire({ avis: { rabais: 75 } }));
   assert.match(affiche.join(), /anormalement bas.*contrefaçon/i);
 });
 
@@ -109,7 +118,7 @@ test('Discord reçoit la photo, le lien et le texte', async (t) => {
     url: 'https://www.vinted.fr/items/42-veste-barbour',
     description: '**45,20 € au lieu de 100 € environ \\(protection comprise, hors livraison\\)**\nBarbour · M · Satisfaisant\n« Portée deux fois. Taille normalement. »',
     image: { url: 'https://images1.vinted.net/t/42/f800/1.webp' },
-    footer: { text: 'Recherche « Barbour », prix habituel estimé sur 812 annonces (veste +120 %, Satisfaisant −40 %)' },
+    footer: { text: 'Moins chère que 83 des 95 annonces de même catégorie, marque et état. Recherche « Barbour ».' },
   });
 });
 
@@ -187,7 +196,7 @@ test('Telegram reçoit la photo, le texte et un bouton vers l’annonce', async 
     '<b>45,20 € au lieu de 100 € environ (protection comprise, hors livraison)</b>',
     'Barbour · M · Satisfaisant',
     '« Portée deux fois. Taille normalement. »',
-    'Recherche « Barbour », prix habituel estimé sur 812 annonces (veste +120 %, Satisfaisant −40 %)',
+    'Moins chère que 83 des 95 annonces de même catégorie, marque et état. Recherche « Barbour ».',
   ]);
 });
 
@@ -216,7 +225,7 @@ test('même la plus longue des alertes tient sous une photo Telegram (1024 carac
   const long = (n) => 'abcd <&> '.repeat(n);
   await canal.envoyer(affaire({
     recherche: long(50), annonce: { titre: long(50), marque: long(50), prix: 123456.78 }, description: long(200),
-    avis: { rabais: 99, habituel: 9876543, annonces: 1500, raisons: Array(3).fill({ trait: long(20), effet: -1234 }) },
+    avis: { rabais: 99, habituel: 9876543, annonces: 1500, plusCheres: 1499 },
   }));
   const texte = recu(`${TELEGRAM}/sendPhoto`)[0].caption.replace(/<\/?b>/g, '').replace(/&(lt|gt|amp);/g, '&');
   assert.ok(texte.length > 800 && texte.length <= 1024, `${texte.length} caractères`);

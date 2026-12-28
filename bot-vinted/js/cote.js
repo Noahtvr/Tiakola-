@@ -14,7 +14,7 @@
 /** En dessous de ce nombre d'annonces, pas d'avis. */
 export const MINIMUM = 15;
 /** Un trait rare pèse peu : on fait comme si on l'avait vu tant de fois de plus, sans effet. */
-const PRUDENCE = 1;
+const PRUDENCE = 3;
 /** Un écart plus grand ne compte pas davantage : une annonce à 999 € ne déplace pas le prix habituel. */
 const ECART_MAX = 0.5;
 
@@ -35,15 +35,8 @@ export const mots = (texte) => texte.normalize('NFD').replace(/\p{M}/gu, '').toL
 
 const traits = ({ titre, taille, etat, marque }) => [...new Set([TOUTES, ...mots(titre), ...mots(taille), etat, marque || 'sans marque'])];
 
-const enPourcent = (effet) => Math.round(100 * (Math.exp(effet) - 1));
-
-/**
- * Apprend les prix d'une recherche dans les annonces connues. Rend de quoi juger une annonce : une bonne affaire est au
- * moins `remise` % et `gain` € sous son prix habituel, et parmi les `selection` % les plus en dessous.
- */
-export function apprendre(connues) {
-  if (connues.length < MINIMUM) return () => null;
-
+/** Apprend l'effet de chaque trait dans ces annonces. Rend de quoi mesurer l'écart d'une annonce à son prix habituel (−0,7 : moitié prix). */
+function regresser(connues) {
   const centre = mediane(connues.map((a) => Math.log(a.prix)));
   const ecarts = connues.map((a) => Math.log(a.prix) - centre); // ce que les traits n'expliquent pas (encore)
   const porteurs = new Map(); // trait → le rang des annonces qui l'ont
@@ -64,33 +57,48 @@ export function apprendre(connues) {
       bouge = Math.max(bouge, Math.abs(pas));
     }
   }
-
-  return function juger(annonce, { remise, gain, selection }) {
-    const siens = traits(annonce).filter((trait) => effets.has(trait)).map((trait) => ({ trait, effet: effets.get(trait) }));
-    const habituel = Math.round(100 * Math.exp(siens.reduce((somme, { effet }) => somme + effet, centre))) / 100;
-    const rabais = Math.round(100 * (1 - annonce.prix / habituel));
-    const ecart = Math.log(annonce.prix / habituel) + 0.01; // à 1 % près, c'est le même écart
-    const aussiBasses = 100 * ecarts.filter((e) => e <= ecart).length / ecarts.length;
-    return {
-      habituel,
-      rabais,
-      annonces: connues.length,
-      raisons: siens
-        .filter(({ trait, effet }) => trait !== TOUTES && Math.abs(enPourcent(effet)) >= 20)
-        .sort((a, b) => Math.abs(b.effet) - Math.abs(a.effet))
-        .slice(0, 3)
-        .map(({ trait, effet }) => ({ trait, effet: enPourcent(effet) })),
-      bonne: rabais >= remise && habituel - annonce.prix >= gain && aussiBasses <= selection,
-    };
-  };
+  return (annonce) => traits(annonce).reduce((ecart, trait) => ecart - (effets.get(trait) ?? 0), Math.log(annonce.prix) - centre);
 }
 
 /**
- * Juge des annonces qu'on découvre toutes en même temps, les unes d'après les autres. Chacune est jugée sans avoir servi à
- * apprendre : sinon les mots rares de son titre expliqueraient à eux seuls son prix bas, et l'affaire passerait inaperçue.
+ * L'écart de chacune de ces annonces à son prix habituel, mesuré sans elle. Sinon les mots rares de son titre
+ * expliqueraient à eux seuls son prix, et une affaire aurait l'air normale.
  */
-export function jugerEntreElles(annonces, regles) {
+function mesurerEntreElles(annonces) {
   const parts = 10;
-  const juges = Array.from({ length: parts }, (_, part) => apprendre(annonces.filter((_, rang) => rang % parts !== part)));
-  return annonces.map((annonce, rang) => juges[rang % parts](annonce, regles));
+  const mesures = Array.from({ length: parts }, (_, part) => regresser(annonces.filter((_, rang) => rang % parts !== part)));
+  return annonces.map((annonce, rang) => mesures[rang % parts](annonce));
+}
+
+/** L'avis sur une annonce. `autres` : celles auxquelles on la compare, chacune avec son écart. */
+function donnerAvis(annonce, ecart, autres) {
+  const habituel = Math.round(100 * annonce.prix / Math.exp(ecart)) / 100;
+  return {
+    habituel,
+    rabais: Math.round(100 * (1 - annonce.prix / habituel)), // en %
+    gain: habituel - annonce.prix, // en euros
+    aussiBasses: 100 * autres.filter((autre) => autre.ecart <= ecart + 0.01).length / autres.length, // en %, à 1 % près
+    annonces: autres.length,
+    plusCheres: autres.filter((autre) => autre.prix > annonce.prix).length,
+  };
+}
+
+/** Une bonne affaire est au moins `remise` % et `gain` € sous son prix habituel, et parmi les `selection` % les plus en dessous. */
+export const bonneAffaire = (avis, { remise, gain, selection }) => avis.rabais >= remise && avis.gain >= gain && avis.aussiBasses <= selection;
+
+/** Apprend les prix dans les annonces connues. Rend de quoi donner un avis sur une nouvelle annonce. */
+export function apprendre(connues) {
+  if (connues.length < MINIMUM) return () => null;
+  const mesurer = regresser(connues);
+  const ecarts = mesurerEntreElles(connues);
+  const autres = connues.map(({ prix }, rang) => ({ prix, ecart: ecarts[rang] }));
+  return (annonce) => donnerAvis(annonce, mesurer(annonce), autres);
+}
+
+/** Un avis sur chacune de ces annonces, qu'on découvre toutes en même temps, d'après les autres. */
+export function jugerEntreElles(annonces) {
+  if (annonces.length <= MINIMUM) return annonces.map(() => null);
+  const ecarts = mesurerEntreElles(annonces);
+  const toutes = annonces.map(({ prix }, rang) => ({ prix, ecart: ecarts[rang] }));
+  return annonces.map((annonce, rang) => donnerAvis(annonce, ecarts[rang], toutes.toSpliced(rang, 1)));
 }

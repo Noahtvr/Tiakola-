@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apprendre } from '../js/cote.js';
+import { apprendre, bonneAffaire, jugerEntreElles } from '../js/cote.js';
 
 const REGLES = { remise: 40, gain: 5, selection: 5 };
-const juger = (jugee, connues, regles = REGLES) => apprendre(connues)(jugee, regles);
+const juger = (jugee, connues, regles = REGLES) => {
+  const avis = apprendre(connues)(jugee);
+  return avis && { ...avis, bonne: bonneAffaire(avis, regles) };
+};
 
 let suivant = 1;
 const annonce = (titre, prix, { etat = 'Très bon état', taille = 'M', marque = 'Ralph Lauren' } = {}) => (
@@ -19,11 +22,16 @@ const proche = (obtenu, attendu) => assert.ok(Math.abs(obtenu / attendu - 1) < 0
 
 test('le prix habituel est celui des annonces semblables', () => {
   const avis = juger(annonce('Pull Ralph Lauren', 20), rayon('Pull Ralph Lauren', 40));
-  assert.deepEqual(avis, { habituel: 40, rabais: 50, annonces: 20, raisons: [], bonne: true });
+  assert.deepEqual(avis, { habituel: 40, rabais: 50, gain: 20, aussiBasses: 0, annonces: 20, plusCheres: 20, bonne: true });
+});
+
+test('l’avis dit combien d’annonces connues sont plus chères', () => {
+  const connues = Array.from({ length: 30 }, (_, i) => annonce('Pull', 10 + i)); // de 10 à 39 €
+  assert.equal(juger(annonce('Pull', 15), connues).plusCheres, 24);
 });
 
 test('dans une même recherche, une casquette vaut le prix d’une casquette et un pull celui d’un pull', () => {
-  const connues = [...rayon('Pull Ralph Lauren', 40), ...rayon('Pull torsadé', 40), ...rayon('Casquette Ralph Lauren', 12)];
+  const connues = [...rayon('Pull Ralph Lauren', 40), ...rayon('Pull torsadé', 40), ...rayon('Casquette Ralph Lauren', 12), ...rayon('Casquette unie', 12)];
   const casquette = juger(annonce('Casquette beige', 10), connues);
   proche(casquette.habituel, 12);
   assert.equal(casquette.bonne, false);
@@ -71,20 +79,6 @@ test('les prix fantaisistes ne déplacent pas le prix habituel', () => {
   proche(juger(annonce('Pull', 20), [...rayon('Pull', 40), annonce('Pull', 999), annonce('Pull', 999)]).habituel, 40);
 });
 
-test('l’avis dit ce qui joue sur le prix, du plus fort au plus faible', () => {
-  const neuf = { etat: 'Neuf avec étiquette' };
-  const connues = [...rayon('Pull bleu', 40), ...rayon('Veste bleu', 160), ...rayon('Pull noir', 60, neuf), ...rayon('Veste noir', 240, neuf)];
-  const { raisons } = juger(annonce('Veste bleu', 100, neuf), connues);
-  assert.equal(raisons[0].trait, 'veste');
-  assert.ok(raisons[0].effet > 50 && Number.isInteger(raisons[0].effet), `effet de « veste » : ${raisons[0].effet} %`);
-  assert.ok(raisons.length <= 3);
-});
-
-test('un mot qui ne change presque rien au prix n’est pas donné comme raison', () => {
-  const connues = [...rayon('Pull bleu', 40), ...rayon('Pull bleu', 40), ...rayon('Pull noir', 48), ...rayon('Casquette noir', 12)];
-  assert.deepEqual(juger(annonce('Casquette noir', 6), connues).raisons.map((r) => r.trait), ['casquette']);
-});
-
 test('trop peu d’annonces connues : pas d’avis', () => {
   assert.equal(juger(annonce('Pull', 1), rayon('Pull', 40).slice(0, 14)), null);
 });
@@ -108,4 +102,28 @@ test('un prix bas mais courant n’est pas une affaire', () => {
   assert.ok(avis.rabais > 60);
   assert.equal(avis.bonne, false);
   assert.equal(juger(annonce('Pull', 10), connues, { ...REGLES, selection: 15 }).bonne, true);
+});
+
+/** Cent pulls aux titres tous différents : neuf sur dix entre 35 et 45 €, un sur dix à 24 €. */
+const divers = () => Array.from({ length: 100 }, (_, i) => annonce(`Pull alpha${i} beta${i} gamma${i} delta${i}`, i % 10 ? 35 + i % 11 : 24));
+
+test('des titres tous différents ne font pas passer un prix courant pour une exception', () => {
+  // À 25 €, une annonce sur dix est aussi basse : ce n'est pas l'une des 5 % les plus en dessous.
+  const regles = { remise: 30, gain: 5, selection: 5 };
+  assert.equal(juger(annonce('Pull', 25), divers(), regles).bonne, false);
+  assert.equal(juger(annonce('Pull', 25), divers(), { ...regles, selection: 12 }).bonne, true);
+  assert.equal(juger(annonce('Pull', 15), divers(), regles).bonne, true);
+});
+
+test('des annonces découvertes ensemble se jugent entre elles, chacune sans compter pour elle-même', () => {
+  const regles = { remise: 40, gain: 5, selection: 5 };
+  const affaire = annonce('Pull epsilon zeta eta theta', 12), ordinaires = divers();
+  const avis = jugerEntreElles([...ordinaires, affaire]);
+  assert.deepEqual(avis.flatMap((a, rang) => (bonneAffaire(a, regles) ? [rang] : [])), [100]);
+  proche(avis[100].habituel, 40);
+  assert.deepEqual([avis[100].annonces, avis[100].plusCheres], [100, 100]);
+  // Même dans une toute petite recherche, une annonce n'est pas « aussi basse qu'elle-même ».
+  const peu = [...Array.from({ length: 15 }, () => annonce('Pull', 40)), annonce('Pull', 10)];
+  assert.equal(bonneAffaire(jugerEntreElles(peu)[15], regles), true);
+  assert.deepEqual(jugerEntreElles(peu.slice(0, 14)), Array(14).fill(null));
 });
