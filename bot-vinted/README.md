@@ -20,7 +20,7 @@ nettement en dessous. Les alertes s'affichent dans le terminal et, si tu veux, a
    l'espace, glisse le dossier dans la fenêtre, puis Entrée.
 3. Tape `node bot.js`, puis Entrée. Il n'y a rien d'autre à installer.
 
-Le premier passage dure quelques minutes : le bot lit jusqu'à 480 annonces par recherche pour apprendre les prix, et
+Le premier passage dure quelques minutes : le bot lit jusqu'à 480 annonces par recherche pour apprendre les prix, puis
 signale les meilleures affaires du moment. Ensuite il repasse toutes les 3 minutes et signale les nouvelles affaires.
 Il tourne tant que la fenêtre reste ouverte et l'ordinateur allumé. `Ctrl+C` l'arrête. Il reprend où il en était quand tu
 le relances.
@@ -59,10 +59,14 @@ En deux temps :
 
 1. **Il trie.** Il apprend dans les annonces de ta recherche de combien chaque mot du titre, la taille, l'état et la marque
    font monter ou baisser le prix. Il repère ainsi les nouvelles annonces qui ont l'air bien trop peu chères.
-2. **Il vérifie.** Il ouvre les plus prometteuses, quatre au plus par recherche et par passage ; les suivantes attendent
-   leur tour. Il compare chacune à une centaine d'annonces de même catégorie, même marque et même état. Il ne te signale
-   que celles qui restent à la fois 40 % et 10 € en dessous du prix habituel, et parmi les 5 % les plus en dessous. Par
-   prudence, il ne compte jamais un prix habituel plus haut que le prix du milieu de ces annonces.
+2. **Il vérifie.** Il ouvre les plus prometteuses et compare chacune à une centaine d'annonces de même catégorie, même
+   marque et même état. Il ne te signale que celles qui restent à la fois 40 % et 10 € en dessous du prix habituel, et
+   parmi les 5 % les plus en dessous. Par prudence, il ne compte jamais un prix habituel plus haut que le prix du milieu
+   de ces annonces.
+
+Vinted ferme ses pages à qui en ouvre trop. Le bot n'en ouvre donc pas plus de vingt par quart d'heure, toutes recherches
+confondues : les nouvelles affaires d'abord, puis la meilleure annonce de chaque recherche. Les autres attendent leur
+tour : après le premier lancement, des affaires un peu plus anciennes peuvent donc encore arriver pendant une heure.
 
 Ce qu'il ne sait pas faire :
 

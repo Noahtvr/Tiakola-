@@ -31,8 +31,8 @@ async function preparer(t, { reglages, noms = ['barbour'], filtres = '', canaux 
   const fichier = join(dossier, 'memoire.json');
   const alertes = [], messages = [], affiche = [];
   const espion = { nom: 'Espion', dire: async (texte) => { messages.push(texte); }, envoyer: async (affaire) => { alertes.push(affaire); } };
-  const demarrer = () => creerRonde({
-    reglages: lireReglages({ recherches: noms.map((nom) => ({ nom, lien: `https://www.vinted.fr/catalog?search_text=${nom}${filtres}` })), ...reglages }),
+  const demarrer = ({ voulues = noms, ...changes } = {}) => creerRonde({
+    reglages: lireReglages({ recherches: voulues.map((nom) => ({ nom, lien: `https://www.vinted.fr/catalog?search_text=${nom}${filtres}` })), ...reglages, ...changes }),
     vinted: creerVinted({ adresse: () => faux.adresse, souffle: 0 }),
     memoire: ouvrirMemoire(fichier),
     canaux: [...canaux, espion],
@@ -43,13 +43,13 @@ async function preparer(t, { reglages, noms = ['barbour'], filtres = '', canaux 
 }
 const ids = (alertes) => alertes.map((a) => a.annonce.id);
 
-test('au premier passage, le bot apprend sur cinq pages et ne signale que les quatre meilleures affaires', async (t) => {
+test('au premier passage, le bot apprend sur cinq pages et signale les affaires, la meilleure d’abord', async (t) => {
   const { faux, ronde, alertes, pages } = await preparer(t);
-  const affaires = [20, 12, 18, 14, 16].map((prix) => cassee(faux, prix));
+  const affaires = [20, 12, 18, 14].map((prix) => cassee(faux, prix));
   faux.rayons.barbour = [...banales(300), ...affaires, ...banales(300)];
   assert.equal(await ronde(), 3 * MINUTE);
   assert.deepEqual(pages(), [1, 2, 3, 4, 5]);
-  assert.deepEqual(ids(alertes), [affaires[1].id, affaires[3].id, affaires[4].id, affaires[2].id]);
+  assert.deepEqual(ids(alertes), [affaires[1].id, affaires[3].id, affaires[2].id, affaires[0].id]);
   assert.equal(alertes[0].recherche, 'barbour');
   assert.ok(alertes[0].avis.rabais > 70, `rabais : ${alertes[0].avis.rabais}`);
 });
@@ -58,68 +58,155 @@ test('le bot vérifie d’abord les plus gros rabais, pas les plus grosses écon
   const { faux, ronde, alertes } = await preparer(t);
   const manteau = { titre: 'Manteau Barbour', categorie: '1208' };
   const manteaux = banales(100).map((_, i) => annonceBrute({ id: suivant++, prix: 180 + i % 40, ...manteau }));
-  const tentants = [125, 126, 127, 128].map((prix) => cassee(faux, prix, manteau)); // 75 € de moins, mais pas 40 %
+  const tentants = Array.from({ length: 15 }, (_, i) => cassee(faux, 124 + i / 4, manteau)); // 75 € de moins, mais pas 40 %
   const veste = cassee(faux, 18);
-  faux.rayons.barbour = [...tentants, veste, ...banales(100), ...manteaux];
+  faux.rayons.barbour = [...tentants, veste, ...banales(150), ...manteaux];
   await ronde();
   assert.deepEqual(ids(alertes), [veste.id]);
 });
 
 const MANTEAU = { categorie: '1208' };
-/** Des affaires, de la meilleure à la moins bonne, dans deux catégories : dans une seule, elles ne seraient plus rares. */
-const affairesDe = (faux, prix) => prix.map((p, i) => cassee(faux, p, i % 2 ? MANTEAU : {}));
-const banalesDeux = () => [...banales(150), ...banales(150, MANTEAU)];
+/** Des affaires, de la meilleure à la moins bonne, rangées dans cinq catégories : dans une seule, elles ne seraient plus rares. */
+const RAYONS = ['1206', '1208', '1210', '1212', '1214'].map((categorie) => ({ categorie }));
+const affairesDe = (faux, nombre, prix = 8, rayons = RAYONS) => Array.from({ length: nombre }, (_, i) => cassee(faux, prix + i / 4, rayons[i % rayons.length]));
+const fonds = (rayons = RAYONS) => rayons.flatMap((rayon) => banales(95, rayon));
+/** Une horloge que le test avance à la main. */
+function horloge(t) {
+  const depart = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now: depart });
+  return (minutes) => t.mock.timers.setTime(depart + minutes * MINUTE);
+}
 
-test('les annonces prometteuses qui dépassent les quatre premières sont vérifiées ensuite, une par passage', async (t) => {
+test('au premier passage, le bot ouvre quinze pages d’annonces ; les suivantes attendent un quart d’heure', async (t) => {
   const { faux, ronde, alertes } = await preparer(t);
-  const affaires = affairesDe(faux, [11, 12, 13, 14, 15, 16]);
-  const deja = () => ids(alertes).map((id) => affaires.findIndex((a) => a.id === id));
-  faux.rayons.barbour = [...affaires, ...banalesDeux()];
+  const affaires = affairesDe(faux, 18), attendues = affaires.map(({ id }) => id), aller = horloge(t);
+  faux.rayons.barbour = [...affaires, ...fonds()];
   await ronde();
-  assert.deepEqual(deja(), [0, 1, 2, 3]);
-  const nouvelle = cassee(faux, 20);
-  faux.rayons.barbour.unshift(nouvelle);
+  assert.deepEqual(ids(alertes), attendues.slice(0, 15));
+  aller(14);
   await ronde();
-  assert.deepEqual(deja(), [0, 1, 2, 3, -1, 4]); // la nouvelle d'abord
+  assert.equal(alertes.length, 15);
+  aller(16);
   await ronde();
-  await ronde();
-  assert.deepEqual(deja(), [0, 1, 2, 3, -1, 4, 5]);
+  assert.deepEqual(ids(alertes), attendues);
 });
 
-test('dix annonces attendent au plus : les moins prometteuses n’occupent pas le bot des heures', async (t) => {
+/** Le bot après son premier passage : quinze affaires signalées, trois en attente dans deux recherches. */
+async function apresQuinzePages(t) {
+  const bot = await preparer(t, { noms: ['barbour', 'veste'] });
+  const { faux, ronde, alertes } = bot;
+  const barbour = affairesDe(faux, 9), veste = affairesDe(faux, 9, 12), aller = horloge(t);
+  faux.rayons.barbour = [...barbour, ...fonds()];
+  faux.rayons.veste = [...veste, ...fonds()];
+  await ronde();
+  assert.equal(alertes.length, 15);
+  const autres = ['1216', '1218'].map((categorie) => ({ categorie }));
+  const nouvelles = affairesDe(faux, 6, 14, autres);
+  faux.rayons.barbour.unshift(...nouvelles, ...fonds(autres).slice(0, 80));
+  faux.rayons.barbour.push(...fonds(autres));
+  return { ...bot, aller, nouvelles, enAttente: [veste[7], barbour[8], veste[8]] };
+}
+
+test('cinq pages restent libres pour les nouvelles affaires, qui passent avant toutes celles qui attendent', async (t) => {
+  const { ronde, alertes, aller, nouvelles, enAttente } = await apresQuinzePages(t);
+  aller(3);
+  await ronde();
+  assert.deepEqual(ids(alertes.slice(15)), nouvelles.slice(0, 5).map(({ id }) => id));
+  aller(16);
+  await ronde();
+  // La sixième nouvelle compte comme le tour de Barbour : l'autre recherche passe ensuite.
+  assert.deepEqual(ids(alertes.slice(20)), [nouvelles[5], ...enAttente].map(({ id }) => id));
+});
+
+test('si Vinted refuse la vingtième page, les nouvelles affaires suivantes partent sans vérification, sans attendre', async (t) => {
+  const { faux, ronde, alertes, aller, nouvelles } = await apresQuinzePages(t);
+  faux.pannes[nouvelles[4].url] = { statut: 429 };
+  aller(3);
+  await ronde();
+  assert.deepEqual(alertes.slice(15).map((a) => a.annonce.id), nouvelles.map(({ id }) => id));
+  assert.deepEqual(alertes.slice(15).map((a) => a.verifiee), [true, true, true, true, false, false]);
+});
+
+test('la meilleure annonce de chaque recherche passe d’abord : une recherche pleine de faux rabais ne bloque pas les autres', async (t) => {
+  const { faux, ronde, alertes } = await preparer(t, { noms: ['barbour', 'veste'] });
+  const affaires = affairesDe(faux, 16), seule = cassee(faux, 18);
+  faux.rayons.barbour = [...affaires, ...fonds()];
+  faux.rayons.veste = [seule, ...fonds()];
+  await ronde();
+  assert.deepEqual(alertes.slice(0, 3).map((a) => [a.recherche, a.annonce.id]), [['barbour', affaires[0].id], ['veste', seule.id], ['barbour', affaires[1].id]]);
+});
+
+test('quarante annonces attendent au plus : les moins prometteuses n’occupent pas le bot des heures', async (t) => {
   const { faux, ronde, alertes } = await preparer(t);
-  const rayons = ['1206', '1208', '1210', '1212'].map((categorie) => ({ categorie }));
-  const affaires = Array.from({ length: 16 }, (_, i) => cassee(faux, 8 + i / 2, rayons[i % 4]));
-  faux.rayons.barbour = [...affaires, ...rayons.flatMap((rayon) => banales(100, rayon))];
-  for (let passage = 0; passage < 13; passage++) await ronde();
-  assert.deepEqual(ids(alertes), ids(affaires.slice(0, 14).map((annonce) => ({ annonce }))));
+  const rayons = Array.from({ length: 12 }, (_, i) => ({ categorie: String(1206 + 2 * i) })), aller = horloge(t);
+  const affaires = affairesDe(faux, 44, 5, rayons);
+  faux.rayons.barbour = [...affaires, ...fonds(rayons)];
+  for (const minutes of [0, 16, 32, 48, 64]) {
+    aller(minutes);
+    await ronde();
+  }
+  assert.deepEqual(ids(alertes), affaires.slice(0, 40).map(({ id }) => id));
 });
 
 test('une annonce qui attend son tour n’est pas signalée deux fois si son prix baisse entre-temps', async (t) => {
   const { faux, ronde, alertes } = await preparer(t);
-  const affaires = affairesDe(faux, [11, 12, 13, 14, 16]), derniere = affaires.at(-1);
-  faux.rayons.barbour = [...affaires, ...banalesDeux()];
+  const affaires = affairesDe(faux, 16), derniere = affaires.at(-1), aller = horloge(t);
+  faux.rayons.barbour = [...affaires, ...fonds()];
   await ronde();
-  Object.assign(derniere, { ...annonceBrute({ id: derniere.id, titre: 'Veste Barbour', prix: 10 }) });
+  faux.rayons.barbour[15] = annonceBrute({ id: derniere.id, titre: 'Veste Barbour', prix: 7, categorie: '1206' });
+  aller(3);
   await ronde();
+  assert.deepEqual(alertes.slice(15).map(({ annonce }) => [annonce.id, annonce.prixAffiche]), [[derniere.id, 7]]);
+  aller(16);
   await ronde();
-  assert.deepEqual(ids(alertes).filter((id) => id === derniere.id).length, 1);
-  assert.equal(alertes.at(-1).annonce.prixAffiche, 10);
+  assert.equal(alertes.length, 16);
 });
 
-test('quand Vinted ferme ses pages d’annonces, celles qui attendent leur tour attendent encore', async (t) => {
+test('quand Vinted ferme ses pages d’annonces, seules les nouvelles affaires partent sans vérification ; les autres attendent', async (t) => {
   const { faux, ronde, alertes } = await preparer(t);
-  const affaires = affairesDe(faux, [11, 12, 13, 14, 15]);
-  faux.rayons.barbour = [...affaires, ...banalesDeux()];
+  const affaires = affairesDe(faux, 3), aller = horloge(t);
+  const manteaux = Array.from({ length: 16 }, (_, i) => annonceBrute({ id: suivant++, titre: 'Veste Barbour', prix: 95 + i, categorie: '1220' }));
+  faux.rayons.barbour = [...affaires, ...fonds(), ...manteaux];
+  faux.pannes[affaires[1].url] = { statut: 429 };
+  assert.equal(await ronde(), 3 * MINUTE);
+  assert.deepEqual(alertes.map((a) => [a.annonce.id, a.verifiee]), [[affaires[0].id, true]]);
+  delete faux.pannes[affaires[1].url];
+  // Le manteau est à un tiers sous le prix de la recherche : prometteur, mais pas encore une affaire.
+  const nouvelle = cassee(faux, 12), manteau = cassee(faux, 32, { categorie: '1220' });
+  faux.rayons.barbour.unshift(nouvelle, manteau);
+  aller(3);
   await ronde();
-  const nouvelle = cassee(faux, 12);
-  faux.rayons.barbour.unshift(nouvelle);
-  faux.pannes[nouvelle.url] = { statut: 429 };
+  assert.deepEqual(alertes.slice(1).map((a) => [a.annonce.id, a.verifiee]), [[nouvelle.id, false]]);
+  assert.equal(faux.demandes(affaires[2].url).length + faux.demandes(nouvelle.url).length + faux.demandes(manteau.url).length, 0);
+  aller(21);
   await ronde();
-  assert.deepEqual(alertes.slice(4).map((a) => [a.annonce.id, a.verifiee]), [[nouvelle.id, false]]);
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 21 * MINUTE });
+  assert.deepEqual(alertes.slice(2).map((a) => [a.annonce.id, a.verifiee]), [[affaires[1].id, true], [affaires[2].id, true], [manteau.id, true]]);
+});
+
+test('si Vinted refuse une comparaison, le bot s’arrête aussitôt, et reprend plus tard où il en était', async (t) => {
+  const { faux, ronde, alertes } = await preparer(t);
+  const affaires = affairesDe(faux, 3);
+  faux.rayons.barbour = [...affaires, ...fonds()];
+  faux.pannes[API] = (url) => (url.searchParams.has('attribute_ids[catalog]') ? { statut: 429 } : null);
+  assert.equal(await ronde(), 10 * MINUTE);
+  assert.equal(faux.demandes(API).filter((d) => estComparaison(d.params)).length, 1);
+  assert.deepEqual(alertes, []);
+  delete faux.pannes[API];
+  assert.equal(await ronde(), 3 * MINUTE);
+  assert.deepEqual(alertes.map((a) => [a.annonce.id, a.verifiee]), affaires.map(({ id }) => [id, true]));
+});
+
+test('si Vinted refuse une recherche, le bot n’ouvre plus rien, et garde les affaires déjà repérées', async (t) => {
+  const { faux, ronde, alertes } = await preparer(t, { noms: ['barbour', 'veste'] });
+  const affaire = cassee(faux, 12);
+  faux.rayons.barbour = [affaire, ...banales(200)];
+  faux.rayons.veste = banales(20);
+  faux.pannes[API] = (url) => (url.searchParams.get('search_text') === 'veste' ? { statut: 429 } : null);
+  assert.equal(await ronde(), 10 * MINUTE);
+  assert.equal(faux.demandes(affaire.url).length, 0);
+  delete faux.pannes[API];
   await ronde();
-  assert.deepEqual(alertes.slice(5).map((a) => [a.annonce.id, a.verifiee]), [[affaires[4].id, true]]);
+  assert.deepEqual(ids(alertes), [affaire.id]);
 });
 
 /** Des gilets, entre 10 et 16 €. Le vendeur peut les appeler « veste » : seule la catégorie les distingue. */
@@ -238,16 +325,16 @@ test('ensuite une page suffit, et chaque nouvelle affaire est signalée une seul
   assert.deepEqual(pages(), [1, 1]);
 });
 
-test('après une longue absence, le bot remonte jusqu’aux annonces déjà vues et signale les quatre meilleures affaires', async (t) => {
+test('après une longue absence, le bot remonte jusqu’aux annonces déjà vues et signale les affaires manquées', async (t) => {
   const { faux, ronde, alertes, pages } = await preparer(t);
   faux.rayons.barbour = banales(200);
   await ronde();
   faux.recu.length = 0;
-  const affaires = [12, 13, 14, 15, 16].map((prix) => cassee(faux, prix));
+  const affaires = [12, 13, 14, 15].map((prix) => cassee(faux, prix));
   faux.rayons.barbour.unshift(...banales(100), ...affaires, ...banales(40));
   await ronde();
   assert.deepEqual(pages(), [1, 2]);
-  assert.deepEqual(ids(alertes), affaires.slice(0, 4).map(({ id }) => id));
+  assert.deepEqual(ids(alertes), affaires.map(({ id }) => id));
 });
 
 test('une petite recherche est lue en entier, sans doublon', async (t) => {
@@ -270,6 +357,27 @@ test('le bot redémarré se souvient de ce qu’il a vu et signalé', async (t) 
   await demarrer()();
   assert.deepEqual(ids(alertes.slice(1)), [nouvelle.id]);
   assert.deepEqual(pages(), [1]);
+});
+
+test('le bot redémarré reprend sa file d’attente, sans les recherches retirées des réglages', async (t) => {
+  const { faux, demarrer, alertes } = await preparer(t, { noms: ['barbour', 'veste'] });
+  const affaires = affairesDe(faux, 17), vestes = affairesDe(faux, 17, 9);
+  faux.rayons.barbour = [...affaires, ...fonds()];
+  faux.rayons.veste = [...vestes, ...fonds()];
+  await demarrer()();
+  assert.equal(alertes.length, 15);
+  await demarrer({ voulues: ['barbour'] })();
+  assert.deepEqual(alertes.slice(15).map((a) => [a.recherche, a.annonce.id]), affaires.slice(8).map(({ id }) => ['barbour', id]));
+});
+
+test('un mot exclu ajouté aux réglages vaut aussi pour les annonces qui attendaient déjà', async (t) => {
+  const { faux, demarrer, alertes } = await preparer(t);
+  const affaires = affairesDe(faux, 17), exclue = cassee(faux, 13, { titre: 'Veste Barbour sans manches', categorie: '1210' });
+  faux.rayons.barbour = [...affaires, exclue, ...fonds()];
+  await demarrer()();
+  assert.equal(alertes.length, 15);
+  await demarrer({ motsExclus: ['sans manches'] })();
+  assert.deepEqual(ids(alertes.slice(15)), affaires.slice(15).map(({ id }) => id));
 });
 
 test('une annonce trouvée par deux recherches n’est signalée qu’une fois', async (t) => {
@@ -304,9 +412,11 @@ test('l’alerte donne la description, et une annonce déjà partie n’est pas 
 
 test('si Vinted refuse la page d’une annonce, l’alerte part sans description et le bot n’insiste pas', async (t) => {
   const { faux, ronde, alertes } = await preparer(t);
+  faux.rayons.barbour = banales(200);
+  await ronde();
   const affaires = [12, 13].map((prix) => cassee(faux, prix));
   for (const { url } of affaires) faux.pannes[url] = { statut: 403 };
-  faux.rayons.barbour = [...affaires, ...banales(200)];
+  faux.rayons.barbour.unshift(...affaires);
   assert.equal(await ronde(), 3 * MINUTE);
   assert.deepEqual(alertes.map((a) => [a.annonce.id, a.description]), affaires.map(({ id }) => [id, '']));
   assert.equal(affaires.reduce((n, { url }) => n + faux.demandes(url).length, 0), 1);

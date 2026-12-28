@@ -10,12 +10,13 @@ import { comparables, lireLien, Refus } from './vinted.js';
 const MINUTE = 60_000;
 /** Pages de 96 annonces lues au plus par recherche et par passage. */
 const PAGES_MAX = 5;
-/** Annonces vérifiées au plus par recherche et par passage. Vinted refuse vite celui qui ouvre trop de pages d'annonces. */
-const VERIFIEES = 4;
-/** Les suivantes attendent, dix au plus : à chaque passage, la meilleure d'entre elles est vérifiée en plus des nouvelles. */
-const ATTENTE_MAX = 10;
-/** Les plus gros rabais d'abord. Pas les plus grosses économies : les prix élevés sont les plus mal estimés. */
-const parRabais = (a, b) => b.avis.rabais - a.avis.rabais;
+/** Vinted ferme ses pages d'annonces à qui en ouvre trop : pendant les essais, à partir de la 26e en un quart d'heure. */
+const FICHES_MAX = 20;
+const FICHES_DUREE = 15 * MINUTE;
+/** Sur ces vingt pages, cinq restent libres pour les affaires pressées. */
+const FICHES_LIBRES = 5;
+/** Annonces prometteuses gardées au plus. Les dernières sont rarement de vraies affaires. */
+const ATTENTE_MAX = 40;
 /** Le choix de celles à vérifier est plus large que les réglages : à ce stade, le prix habituel est mal connu. */
 const elargir = ({ remise, gain, selection }) => ({ remise: 0.75 * remise, gain: 0.75 * gain, selection: 3 * selection });
 /** Quand Vinted refuse de répondre, le bot s'arrête, deux fois plus longtemps à chaque nouveau refus. */
@@ -47,11 +48,12 @@ export function lireReglages({ recherches, motsExclus = [], remise = 40, gain = 
 
 /** Prépare la ronde. Chaque appel de la fonction rendue fait un passage, et dit combien de ms attendre avant le suivant. */
 export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
+  const cibles = new Map(reglages.cibles.map((cible) => [cible.lien, cible]));
   const exclus = reglages.motsExclus.map((expression) => ` ${mots(expression).join(' ')} `);
   let refus = 0; // refus de Vinted d'affilée
   let rates = 0; // passages sans aucune réponse, d'affilée
   let fichesDes = 0; // l'heure à partir de laquelle on peut relire des pages d'annonces
-  const attentes = new Map(); // recherche → les annonces prometteuses qui attendent d'être vérifiées
+  let ouvertures = []; // l'heure des dernières pages d'annonces ouvertes
 
   async function prevenir(envoyer) {
     for (const canal of canaux) {
@@ -76,15 +78,17 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
 
   /** La page de l'annonce. Si Vinted ne veut pas la montrer, on fait sans. */
   async function lireFiche(annonce) {
+    if (Date.now() < fichesDes) return { description: '', disponible: true };
+    ouvertures.push(Date.now());
     try {
-      if (Date.now() >= fichesDes) return await vinted.lireFiche(annonce);
+      return await vinted.lireFiche(annonce);
     } catch (erreur) {
       if (erreur instanceof Refus) fichesDes = Date.now() + Math.max(erreur.repos, REPOS_FICHES);
     }
     return { description: '', disponible: true };
   }
 
-  /** L'avis sur une annonce face à celles de même catégorie, même marque et même état. Rien si on n'en trouve pas assez. */
+  /** L'avis sur une annonce face à celles de même catégorie, même marque et même état. Rien si on n'en trouve pas assez, ou si Vinted est en panne. */
   async function comparer(cible, annonce, fiche) {
     if (!fiche.categorie) return null;
     try {
@@ -93,7 +97,9 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
         const avis = apprendre(trouvees.filter(({ id }) => id !== annonce.id), { semblables: true })(annonce);
         if (avis) return avis;
       }
-    } catch { /* Vinted n'a pas répondu : on fait sans. */ }
+    } catch (erreur) {
+      if (erreur instanceof Refus) throw erreur;
+    }
     return null;
   }
 
@@ -102,10 +108,12 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     return prixAffiche >= prixMin && prixAffiche <= prixMax && !exclus.some((expression) => texte.includes(expression));
   };
 
-  /** Vérifie une annonce prometteuse et la signale si elle tient. Rend le nombre d'alertes : 1 ou 0. */
-  async function verifier(cible, { annonce, avis }) {
+  /** Vérifie une annonce prometteuse et la signale si elle tient. Rend le nombre d'alertes, 1 ou 0, ou null si elle doit attendre. */
+  async function verifier({ lien, annonce, avis, pressee }) {
     if (memoire.dejaSignalee(annonce.id)) return 0;
+    const cible = cibles.get(lien);
     const fiche = await lireFiche(annonce);
+    if (!pressee && Date.now() < fichesDes) return null; // Vinted vient de fermer ses pages
     if (!fiche.disponible) return 0;
     const comparaison = await comparer(cible, annonce, fiche);
     const definitif = comparaison ?? avis;
@@ -117,6 +125,7 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     return 1;
   }
 
+  /** Lit une recherche et met ses annonces prometteuses en attente. Rend le nombre de nouvelles annonces. */
   async function surveiller(cible) {
     const connues = memoire.connues(cible.lien);
     const premier = !connues.length;
@@ -130,17 +139,37 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     let avis = [];
     if (premier) avis = jugerEntreElles(aJuger);
     else if (aJuger.length) avis = aJuger.map(apprendre(connues));
-    const prometteuses = aJuger
-      .map((annonce, rang) => ({ annonce, avis: avis[rang] }))
-      .filter(({ annonce, avis }) => avis && bonneAffaire(avis, elargir(reglages)) && signalable(cible, annonce))
-      .sort(parRabais);
+    memoire.attente.push(...aJuger
+      .map((annonce, rang) => ({ lien: cible.lien, annonce, avis: avis[rang] }))
+      .filter(({ avis }) => avis && bonneAffaire(avis, elargir(reglages)))
+      // Une nouvelle annonce déjà sous les seuils peut partir en quelques minutes. Celles du premier passage étaient là avant.
+      .map((prometteuse) => ({ ...prometteuse, pressee: !premier && bonneAffaire(prometteuse.avis, reglages) })));
+    return aJuger.length;
+  }
 
-    let signalees = 0;
-    for (const prometteuse of prometteuses.splice(0, VERIFIEES)) signalees += await verifier(cible, prometteuse);
-    const enAttente = attentes.get(cible) ?? [];
-    if (enAttente.length && Date.now() >= fichesDes) signalees += await verifier(cible, enAttente.shift());
-    attentes.set(cible, [...enAttente, ...prometteuses].sort(parRabais).slice(0, ATTENTE_MAX));
-    return { nouvelles: aJuger.length, signalees };
+  /**
+   * Range la file d'attente : les pressées, puis la meilleure annonce de chaque recherche, puis la deuxième de chacune…
+   * La meilleure a le plus gros rabais, pas la plus grosse économie : les prix élevés sont les plus mal estimés.
+   */
+  function ranger() {
+    const placees = new Map(); // lien → combien d'annonces de cette recherche ont déjà une place
+    memoire.attente = memoire.attente
+      .filter(({ lien, annonce }) => cibles.has(lien) && signalable(cibles.get(lien), annonce))
+      .sort((a, b) => b.pressee - a.pressee || b.avis.rabais - a.avis.rabais)
+      .map((prometteuse) => {
+        const tour = placees.get(prometteuse.lien) ?? 0;
+        placees.set(prometteuse.lien, tour + 1);
+        return { ...prometteuse, tour };
+      })
+      .sort((a, b) => b.pressee - a.pressee || a.tour - b.tour)
+      .slice(0, ATTENTE_MAX);
+  }
+
+  /** Si Vinted a fermé ses pages, les pressées partent sans vérification. Les autres attendent. */
+  function peutPasser({ pressee }) {
+    if (Date.now() < fichesDes) return pressee;
+    ouvertures = ouvertures.filter((instant) => instant > Date.now() - FICHES_DUREE);
+    return ouvertures.length < FICHES_MAX - (pressee ? 0 : FICHES_LIBRES);
   }
 
   return async function ronde() {
@@ -148,15 +177,26 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     let reponses = 0, probleme;
     for (const cible of reglages.cibles) {
       try {
-        const { nouvelles, signalees } = await surveiller(cible);
-        total.nouvelles += nouvelles;
-        total.signalees += signalees;
+        total.nouvelles += await surveiller(cible);
         reponses++;
       } catch (erreur) {
         probleme = erreur;
         afficher(`${cible.nom} : ${erreur.message}.`);
         if (erreur instanceof Refus) break;
       }
+    }
+    ranger();
+    try {
+      const { attente } = memoire;
+      while (!(probleme instanceof Refus) && attente.length && peutPasser(attente[0])) {
+        const signalee = await verifier(attente[0]);
+        if (signalee === null) break;
+        total.signalees += signalee;
+        attente.shift();
+      }
+    } catch (erreur) {
+      probleme = erreur;
+      afficher(`${erreur.message}.`);
     }
     memoire.enregistrer();
 
@@ -168,11 +208,11 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     }
 
     refus = probleme instanceof Refus ? refus + 1 : 0;
-    const attente = refus
+    const repos = refus
       ? Math.max(probleme.repos, Math.min(REPOS_MAX, REPOS_MIN * 2 ** (refus - 1)))
       : reglages.pause * MINUTE;
     const suite = refus ? 'Je laisse Vinted tranquille jusqu\'à' : 'Prochain passage à';
-    afficher(`${heure(Date.now())}  ${compter(total.nouvelles, 'nouvelle')}, ${compter(total.signalees, 'affaire')}. ${suite} ${heure(Date.now() + attente)}.`);
-    return attente;
+    afficher(`${heure(Date.now())}  ${compter(total.nouvelles, 'nouvelle')}, ${compter(total.signalees, 'affaire')}. ${suite} ${heure(Date.now() + repos)}.`);
+    return repos;
   };
 }

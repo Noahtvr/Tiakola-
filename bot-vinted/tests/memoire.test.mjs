@@ -52,10 +52,12 @@ test('la mémoire survit à un redémarrage, sans rien garder d’inutile', (t) 
   const avant = ouvrirMemoire(fichier);
   avant.retenir(PULLS, [annonce(1)]);
   avant.signaler(1);
+  avant.attente = [{ lien: PULLS, annonce: annonce(2), avis: { rabais: 60 }, pressee: true }];
   avant.enregistrer();
   const apres = ouvrirMemoire(fichier);
   assert.deepEqual(apres.connues(PULLS), [{ id: 1, titre: 'Pull 1', marque: 'Barbour', taille: 'M', etat: 'Bon état', prix: 20 }]);
   assert.equal(apres.dejaSignalee(1), true);
+  assert.deepEqual(apres.attente, avant.attente);
   assert.deepEqual(readdirSync(join(fichier, '..')), ['memoire.json']);
 });
 
@@ -70,6 +72,13 @@ test('la mémoire oublie les annonces les plus anciennes', (t) => {
   assert.equal(memoire.dejaSignalee(1), false);
   assert.equal(memoire.dejaSignalee(6000), true);
   assert.ok(readFileSync(fichier).length < 300_000);
+});
+
+test('la mémoire d’une version précédente du bot, sans file d’attente, reste lisible', (t) => {
+  const fichier = fichierVide(t);
+  writeFileSync(fichier, JSON.stringify({ recherches: { [PULLS]: [annonce(1)] }, signalees: [1] }));
+  const memoire = ouvrirMemoire(fichier);
+  assert.deepEqual([ids(memoire.connues(PULLS)), memoire.dejaSignalee(1), memoire.attente], [[1], true, []]);
 });
 
 test('un fichier abîmé ne bloque pas le bot : il réapprend', (t) => {
