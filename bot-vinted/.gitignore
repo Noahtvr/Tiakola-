@@ -1,0 +1,3 @@
+# Propres à chaque machine : les clés des messageries et ce que le bot a appris.
+alertes.env
+memoire.json*

@@ -1,0 +1,13 @@
+{
+  "name": "bot-vinted",
+  "description": "Repère les annonces Vinted bien en dessous de leur prix habituel.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node bot.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}
