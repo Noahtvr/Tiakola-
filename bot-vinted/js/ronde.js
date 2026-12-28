@@ -12,6 +12,10 @@ const MINUTE = 60_000;
 const PAGES_MAX = 5;
 /** Annonces vérifiées au plus par recherche et par passage. Vinted refuse vite celui qui ouvre trop de pages d'annonces. */
 const VERIFIEES = 4;
+/** Les suivantes attendent, dix au plus : à chaque passage, la meilleure d'entre elles est vérifiée en plus des nouvelles. */
+const ATTENTE_MAX = 10;
+/** Les plus gros rabais d'abord. Pas les plus grosses économies : les prix élevés sont les plus mal estimés. */
+const parRabais = (a, b) => b.avis.rabais - a.avis.rabais;
 /** Le choix de celles à vérifier est plus large que les réglages : à ce stade, le prix habituel est mal connu. */
 const elargir = ({ remise, gain, selection }) => ({ remise: 0.75 * remise, gain: 0.75 * gain, selection: 3 * selection });
 /** Quand Vinted refuse de répondre, le bot s'arrête, deux fois plus longtemps à chaque nouveau refus. */
@@ -47,6 +51,7 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
   let refus = 0; // refus de Vinted d'affilée
   let rates = 0; // passages sans aucune réponse, d'affilée
   let fichesDes = 0; // l'heure à partir de laquelle on peut relire des pages d'annonces
+  const attentes = new Map(); // recherche → les annonces prometteuses qui attendent d'être vérifiées
 
   async function prevenir(envoyer) {
     for (const canal of canaux) {
@@ -92,10 +97,25 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     return null;
   }
 
-  const signalable = ({ prixMin, prixMax }, { id, titre, prixAffiche }) => {
+  const signalable = ({ prixMin, prixMax }, { titre, prixAffiche }) => {
     const texte = ` ${mots(titre).join(' ')} `;
-    return prixAffiche >= prixMin && prixAffiche <= prixMax && !memoire.dejaSignalee(id) && !exclus.some((expression) => texte.includes(expression));
+    return prixAffiche >= prixMin && prixAffiche <= prixMax && !exclus.some((expression) => texte.includes(expression));
   };
+
+  /** Vérifie une annonce prometteuse et la signale si elle tient. Rend le nombre d'alertes : 1 ou 0. */
+  async function verifier(cible, { annonce, avis }) {
+    if (memoire.dejaSignalee(annonce.id)) return 0;
+    const fiche = await lireFiche(annonce);
+    if (!fiche.disponible) return 0;
+    const comparaison = await comparer(cible, annonce, fiche);
+    const definitif = comparaison ?? avis;
+    if (!bonneAffaire(definitif, reglages)) return 0;
+    memoire.signaler(annonce.id);
+    await prevenir((canal) => canal.envoyer({
+      recherche: cible.nom, annonce, avis: definitif, verifiee: Boolean(comparaison), description: fiche.description,
+    }));
+    return 1;
+  }
 
   async function surveiller(cible) {
     const connues = memoire.connues(cible.lien);
@@ -107,28 +127,19 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
         + (annonces.length < MINIMUM ? ` C'est trop peu, il en faut ${MINIMUM} : élargis cette recherche.` : ''));
     }
 
-    if (!aJuger.length) return { nouvelles: 0, signalees: 0 };
-
-    const avis = premier ? jugerEntreElles(aJuger) : aJuger.map(apprendre(connues));
+    let avis = [];
+    if (premier) avis = jugerEntreElles(aJuger);
+    else if (aJuger.length) avis = aJuger.map(apprendre(connues));
     const prometteuses = aJuger
       .map((annonce, rang) => ({ annonce, avis: avis[rang] }))
       .filter(({ annonce, avis }) => avis && bonneAffaire(avis, elargir(reglages)) && signalable(cible, annonce))
-      .sort((a, b) => b.avis.gain - a.avis.gain)
-      .slice(0, VERIFIEES);
+      .sort(parRabais);
 
     let signalees = 0;
-    for (const { annonce, avis } of prometteuses) {
-      const fiche = await lireFiche(annonce);
-      if (!fiche.disponible) continue;
-      const comparaison = await comparer(cible, annonce, fiche);
-      const definitif = comparaison ?? avis;
-      if (!bonneAffaire(definitif, reglages)) continue;
-      memoire.signaler(annonce.id);
-      await prevenir((canal) => canal.envoyer({
-        recherche: cible.nom, annonce, avis: definitif, verifiee: Boolean(comparaison), description: fiche.description,
-      }));
-      signalees++;
-    }
+    for (const prometteuse of prometteuses.splice(0, VERIFIEES)) signalees += await verifier(cible, prometteuse);
+    const enAttente = attentes.get(cible) ?? [];
+    if (enAttente.length && Date.now() >= fichesDes) signalees += await verifier(cible, enAttente.shift());
+    attentes.set(cible, [...enAttente, ...prometteuses].sort(parRabais).slice(0, ATTENTE_MAX));
     return { nouvelles: aJuger.length, signalees };
   }
 
