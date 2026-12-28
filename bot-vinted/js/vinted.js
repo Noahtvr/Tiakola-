@@ -24,7 +24,6 @@ export function lireLien(lien) {
   if (!site) throw new Error(`« ${lien} » n'est pas un lien vers un site Vinted européen.`);
 
   const demande = new URLSearchParams(BASE);
-  const prix = {};
   const listes = new Map();
   const ajouter = (nom, id) => listes.set(nom, [...(listes.get(nom) ?? []), id]);
 
@@ -34,14 +33,14 @@ export function lireLien(lien) {
     const liste = /^(catalog|\w+(?=_ids))(?:_ids)?(?:\[\])?$/.exec(cle)?.[1];
     if (liste) ajouter(liste, valeur);
     else if (cle === 'search_text') demande.set(cle, valeur);
-    else prix[cle] = Number(valeur.replace(',', '.'));
   }
   for (const [nom, ids] of listes) demande.set(`attribute_ids[${nom}]`, ids.join(','));
 
   if (demande.size === 2) {
     throw new Error(`« ${lien} » ne contient aucune recherche. Fais ta recherche sur Vinted, puis copie l'adresse de la page de résultats.`);
   }
-  return { site, demande, prixMin: prix.price_from || 0, prixMax: prix.price_to || Infinity };
+  const prix = (cle) => Number(url.searchParams.get(cle)?.replace(',', '.')) || 0;
+  return { site, demande, prixMin: prix('price_from'), prixMax: prix('price_to') || Infinity };
 }
 
 /**

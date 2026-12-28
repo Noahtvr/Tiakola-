@@ -260,6 +260,15 @@ test('un titre qui contient un mot exclu n’est jamais signalé', async (t) => 
   assert.deepEqual(ids(alertes), [gardee.id]);
 });
 
+test('les mots exclus livrés avec le bot épargnent les couleurs et les styles : « blanc cassé », jean troué', async (t) => {
+  const { default: { motsExclus } } = await import('../reglages.js');
+  const { faux, ronde, alertes } = await preparer(t, { reglages: { motsExclus } });
+  const [casse, troue, dechire] = ['blanc cassé', 'jean troué', 'jean déchiré'].map((suite, i) => cassee(faux, 12 + i, { titre: `Veste Barbour ${suite}` }));
+  faux.rayons.barbour = [casse, troue, dechire, cassee(faux, 11, { titre: 'Veste Barbour zip à réparer' }), ...banales(200)];
+  await ronde();
+  assert.deepEqual(ids(alertes), [casse.id, troue.id, dechire.id]);
+});
+
 test('une recherche en erreur n’arrête pas les autres', async (t) => {
   const { faux, ronde, alertes, affiche } = await preparer(t, { noms: ['cassee', 'barbour'] });
   faux.rayons.cassee = 400;

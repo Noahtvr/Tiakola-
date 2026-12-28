@@ -21,9 +21,8 @@ export default {
   // Une annonce dont le titre contient un de ces mots n'est jamais signalée (accents et majuscules n'y changent rien).
   motsExclus: [
     "réservé", "réservée", "vendu", "vendue", "reserved", "sold", "recherche", "cherche",
-    "troué", "trouée", "taché", "tachée", "abîmé", "abîmée", "déchiré", "déchirée", "cassé", "cassée",
-    "HS", "en panne", "pour pièces", "à réparer", "boîte vide", "boîte seule",
-    "réplique", "contrefaçon", "fake", "copie", "imitation",
+    "taché", "tachée", "abîmé", "abîmée", "cassée", "HS", "en panne", "pour pièces", "à réparer", "boîte vide", "boîte seule",
+    "réplique", "contrefaçon", "fake", "copie", "imitation", "dupe",
   ],
 
   // Minutes entre deux passages (2 au minimum : Vinted ne rafraîchit pas ses résultats plus vite).
