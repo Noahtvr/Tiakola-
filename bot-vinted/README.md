@@ -15,8 +15,9 @@ nettement en dessous. Les alertes s'affichent dans le terminal et, si tu veux, a
 ## Le lancer
 
 1. Installe [Node.js](https://nodejs.org), la version marquée LTS (n'importe laquelle depuis la 20.12 convient).
-2. Ouvre un terminal dans ce dossier. Sous Windows : clic droit dans le dossier, « Ouvrir dans le Terminal ». Sur Mac :
-   ouvre Terminal, tape `cd ` avec l'espace, glisse le dossier dans la fenêtre, puis Entrée.
+2. Ouvre un terminal dans ce dossier. Sous Windows 11 : clic droit dans le dossier, « Ouvrir dans le Terminal ». Sous
+   Windows 10 : Maj + clic droit, « Ouvrir la fenêtre PowerShell ici ». Sur Mac : ouvre Terminal, tape `cd ` avec
+   l'espace, glisse le dossier dans la fenêtre, puis Entrée.
 3. Tape `node bot.js`, puis Entrée. Il n'y a rien d'autre à installer.
 
 Le premier passage dure quelques minutes : le bot lit jusqu'à 480 annonces par recherche pour apprendre les prix, et
