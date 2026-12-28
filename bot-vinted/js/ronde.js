@@ -83,7 +83,10 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     try {
       return await vinted.lireFiche(annonce);
     } catch (erreur) {
-      if (erreur instanceof Refus) fichesDes = Date.now() + Math.max(erreur.repos, REPOS_FICHES);
+      if (erreur instanceof Refus) {
+        fichesDes = Date.now() + Math.max(erreur.repos, REPOS_FICHES);
+        afficher(`Vinted ne montre plus ses pages d'annonces jusqu'à ${heure(fichesDes)} environ. D'ici là, les nouvelles affaires arrivent sans vérification.`);
+      }
     }
     return { description: '', disponible: true };
   }

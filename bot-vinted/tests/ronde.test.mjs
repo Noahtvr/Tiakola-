@@ -410,8 +410,8 @@ test('l’alerte donne la description, et une annonce déjà partie n’est pas 
   assert.deepEqual(alertes.map((a) => [a.annonce.id, a.description]), [[libre.id, 'Portée deux fois.']]);
 });
 
-test('si Vinted refuse la page d’une annonce, l’alerte part sans description et le bot n’insiste pas', async (t) => {
-  const { faux, ronde, alertes } = await preparer(t);
+test('si Vinted refuse la page d’une annonce, l’alerte part sans description, le bot n’insiste pas et le dit', async (t) => {
+  const { faux, ronde, alertes, affiche } = await preparer(t);
   faux.rayons.barbour = banales(200);
   await ronde();
   const affaires = [12, 13].map((prix) => cassee(faux, prix));
@@ -420,6 +420,7 @@ test('si Vinted refuse la page d’une annonce, l’alerte part sans description
   assert.equal(await ronde(), 3 * MINUTE);
   assert.deepEqual(alertes.map((a) => [a.annonce.id, a.description]), affaires.map(({ id }) => [id, '']));
   assert.equal(affaires.reduce((n, { url }) => n + faux.demandes(url).length, 0), 1);
+  assert.equal(affiche.filter((texte) => /ne montre plus ses pages d'annonces jusqu'à \d\d:\d\d/.test(texte)).length, 1);
 });
 
 test('après un refus, le bot rouvre les pages d’annonces au bout de vingt minutes', async (t) => {
