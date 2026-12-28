@@ -85,7 +85,7 @@ export function creerRonde({ reglages, vinted, memoire, canaux, afficher }) {
     try {
       for (const texte of [true, false]) {
         const trouvees = await vinted.chercher(comparables(cible, annonce, fiche, { texte }));
-        const avis = apprendre(trouvees.filter(({ id }) => id !== annonce.id))(annonce);
+        const avis = apprendre(trouvees.filter(({ id }) => id !== annonce.id), { semblables: true })(annonce);
         if (avis) return avis;
       }
     } catch { /* Vinted n'a pas répondu : on fait sans. */ }

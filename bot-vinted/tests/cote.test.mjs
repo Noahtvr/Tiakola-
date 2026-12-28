@@ -79,6 +79,24 @@ test('les prix fantaisistes ne déplacent pas le prix habituel', () => {
   proche(juger(annonce('Pull', 20), [...rayon('Pull', 40), annonce('Pull', 999), annonce('Pull', 999)]).habituel, 40);
 });
 
+test('un mot vu sur une seule annonce, hors de prix, ne dit presque rien', () => {
+  const connues = [...rayon('Pull', 40), annonce('Pull licorne', 400)];
+  const { rabais } = juger(annonce('Pull licorne', 40), connues);
+  assert.ok(rabais < 20, `rabais : ${rabais}`);
+});
+
+/** Un jean ordinaire vaut 30 €. Chacun de ces mots, quand il est seul, en ajoute un peu. */
+const MOTS_CLES = ['premium', 'straight', 'vintage', 'streetwear'];
+const jeans = () => [...Array.from({ length: 5 }, () => rayon('Jean', 30)).flat(), ...MOTS_CLES.flatMap((mot) => rayon(`Jean ${mot}`, 40))];
+
+test('face à des annonces comparables, un titre bourré de mots-clés ne vaut pas plus que le prix du milieu', () => {
+  const connues = jeans(), [bourre, vraie] = [annonce(`Jean ${MOTS_CLES.join(' ')}`, 25), annonce('Jean', 12)];
+  const avis = apprendre(connues, { semblables: true })(bourre);
+  proche(avis.habituel, 34);
+  assert.equal(bonneAffaire(avis, REGLES), false);
+  assert.equal(bonneAffaire(apprendre(connues, { semblables: true })(vraie), REGLES), true);
+});
+
 test('trop peu d’annonces connues : pas d’avis', () => {
   assert.equal(juger(annonce('Pull', 1), rayon('Pull', 40).slice(0, 14)), null);
 });

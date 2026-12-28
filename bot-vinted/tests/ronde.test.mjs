@@ -95,6 +95,18 @@ test('quand les mots de la recherche laissent trop peu d’annonces comparables,
   assert.deepEqual(alertes.map(({ annonce, verifiee, avis }) => [annonce.id, verifiee, avis.annonces]), [[affaire.id, true, 41]]);
 });
 
+test('une annonce au prix courant n’est pas signalée parce que son titre est bourré de mots-clés', async (t) => {
+  const { faux, ronde, alertes } = await preparer(t);
+  const mots = ['premium', 'straight', 'vintage', 'streetwear'];
+  faux.rayons.barbour = [...mots.flatMap((mot) => banales(10).map((a, i) => annonceBrute({ id: suivant++, titre: `Veste Barbour ${mot}`, prix: 60 + i }))), ...banales(400)];
+  await ronde();
+  const bourree = cassee(faux, 40, { titre: `Veste Barbour ${mots.join(' ')}` });
+  faux.rayons.barbour.unshift(bourree);
+  await ronde();
+  assert.equal(faux.demandes(bourree.url).length, 1);
+  assert.deepEqual(alertes, []);
+});
+
 test('le premier tri est large : une affaire que la recherche seule sous-estime est vérifiée, puis signalée', async (t) => {
   const { faux, ronde, alertes } = await preparer(t);
   const MANTEAU = { categorie: '1208' };

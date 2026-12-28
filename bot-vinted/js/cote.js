@@ -86,13 +86,18 @@ function donnerAvis(annonce, ecart, autres) {
 /** Une bonne affaire est au moins `remise` % et `gain` € sous son prix habituel, et parmi les `selection` % les plus en dessous. */
 export const bonneAffaire = (avis, { remise, gain, selection }) => avis.rabais >= remise && avis.gain >= gain && avis.aussiBasses <= selection;
 
-/** Apprend les prix dans les annonces connues. Rend de quoi donner un avis sur une nouvelle annonce. */
-export function apprendre(connues) {
+/**
+ * Apprend les prix dans les annonces connues. Rend de quoi donner un avis sur une nouvelle annonce. Si elles sont toutes
+ * `semblables`, le prix habituel ne dépasse pas leur prix médian : un titre bourré de mots-clés le ferait gonfler.
+ */
+export function apprendre(connues, { semblables = false } = {}) {
   if (connues.length < MINIMUM) return () => null;
+  const plafond = semblables ? mediane(connues.map(({ prix }) => prix)) : Infinity;
+  const plafonner = ({ prix }, ecart) => Math.max(ecart, Math.log(prix / plafond));
   const mesurer = regresser(connues);
   const ecarts = mesurerEntreElles(connues);
-  const autres = connues.map(({ prix }, rang) => ({ prix, ecart: ecarts[rang] }));
-  return (annonce) => donnerAvis(annonce, mesurer(annonce), autres);
+  const autres = connues.map((autre, rang) => ({ prix: autre.prix, ecart: plafonner(autre, ecarts[rang]) }));
+  return (annonce) => donnerAvis(annonce, plafonner(annonce, mesurer(annonce)), autres);
 }
 
 /** Un avis sur chacune de ces annonces, qu'on découvre toutes en même temps, d'après les autres. */
