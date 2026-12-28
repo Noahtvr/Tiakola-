@@ -15,6 +15,8 @@ Vous y montez des meubles en kit. Chacun a la notice de l'autre : il faut se par
 
 Ensuite, posez-les côte à côte et caressez le chien des deux côtés. Un petit et un grand téléphone vont très bien ensemble : le dessin se règle sur le plus petit.
 
+La page ne peut pas garder l'écran allumé. Avant de jouer, réglez le verrouillage automatique des téléphones sur quelques minutes. Si l'un d'eux se verrouille quand même, la partie se met en pause des deux côtés, puis reprend où vous en étiez.
+
 ## Monter un meuble
 
 | Étape | Ce qu'il faut faire |
